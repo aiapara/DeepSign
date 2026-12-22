@@ -1,5 +1,7 @@
 # Sign recognition: correction and tuning
 
+Measured results are in [recognition accuracy](recognition-accuracy.md).
+
 ## Recognition Correction UI
 
 The Sign to Speak panel shows recognized glosses as editable chips. Each chip

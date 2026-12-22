@@ -15,7 +15,7 @@ sentence and says it aloud.
 
 - **Speak → Sign:** streams live speech to an animated signer with a 2,000-sign
   vocabulary. Words outside it are fingerspelled.
-- **Sign → Speak:** matches webcam hand movements against the same vocabulary. When
+- **Sign → Speak (experimental):** matches webcam hand movements against the same vocabulary. When
   it is unsure, it asks you to choose from the top candidates instead of guessing.
 - **Glasses view:** a 600×600 page built for Meta Ray-Ban Display, paired with a phone
   or laptop by QR code.
@@ -56,7 +56,8 @@ More detail: [architecture](docs/architecture.md).
 - **Two-stage sign matching.** A cosine-similarity pass over all 2,000 signs keeps the
   best 48. Dynamic time warping then compares how the hands move over time.
 - **It can say "not sure".** Matches are rejected for poor hand visibility, too little
-  motion, low confidence, or a runner-up that is too close.
+  motion, low confidence, or a runner-up that is too close. The answers that remain are
+  [still mostly wrong](docs/recognition-accuracy.md).
 - **One consistent signer.** The source clips show different people at different sizes.
   Body and face proportions are normalized so the avatar doesn't jump between signs.
 - **Measurable by design.** Each pipeline stage is timed, and recognition events can be
@@ -94,7 +95,8 @@ Open <http://localhost:3000> and click a preset phrase. On Windows, use
 | `ELEVENLABS_API_KEY` | Speaking the result aloud |
 
 Guides: [setup and testing](docs/setup.md) · [glasses and rooms](docs/glasses.md) ·
-[speech-to-sign delay](docs/latency.md) · [sign recognition](docs/recognition.md) · [building the lexicon](docs/lexicon.md)
+[speech-to-sign delay](docs/latency.md) · [sign recognition](docs/recognition.md) ·
+[recognition accuracy](docs/recognition-accuracy.md) · [building the lexicon](docs/lexicon.md)
 
 ## Limitations
 
@@ -103,7 +105,10 @@ Guides: [setup and testing](docs/setup.md) · [glasses and rooms](docs/glasses.m
 - **Face and body:** the avatar's face is simplified, and recognition looks only at the
   hands. Facial expression carries meaning in ASL, so some of it is lost.
 - **Recognition:** each sign has one reference clip, and signs are matched one at a time,
-  not as continuous signing. Accuracy has not been benchmarked yet.
+  not as continuous signing. It is not reliable yet: on 4,000 unseen WLASL clips the right
+  sign out of 2,000 was the first guess 3.4% of the time and in the top five 11.3%. When it
+  did answer instead of saying "not sure", it was right 4.3% of the time
+  ([method and details](docs/recognition-accuracy.md)).
 - **Not for critical use:** don't rely on it for medical, legal or emergency communication.
 
 ## Privacy
