@@ -2435,13 +2435,14 @@ function processSignFrame(results) {
   const hands      = results.multiHandLandmarks || [];
   const handedness = results.multiHandedness    || [];
 
-  // Map detected hands to left / right using MediaPipe's labels
-  // ('Left' = person's left hand, 'Right' = person's right hand)
+  // Map detected hands to the person's left / right. MediaPipe labels hands as if
+  // the image were mirrored, but it gets the unmirrored camera frame, so its
+  // 'Left' is the person's right hand. The lexicon uses the person's own sides.
   let leftHand = null, rightHand = null;
   for (let i = 0; i < hands.length; i++) {
     const lms = hands[i].map(p => [p.x, p.y, p.z]);
-    if (handedness[i]?.label === 'Left')  leftHand  = lms;
-    else                                   rightHand = lms;
+    if (handedness[i]?.label === 'Left')  rightHand = lms;
+    else                                   leftHand  = lms;
   }
 
   // Velocity: track each hand's wrist (landmark 0) frame-over-frame
