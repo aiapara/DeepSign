@@ -1,4 +1,4 @@
-# DeepSign — Project Overview
+# Architecture
 
 ## What This Project Does
 
@@ -61,7 +61,8 @@ all display clients in the same room, including paired glasses.
    - Final still frames are kept so end holds remain part of the sign
    - Buffer is force-flushed after 120 frames (~4 seconds)
 5. The buffered frames (each as `{left_hand, right_hand}` 21×3 arrays) are POSTed to `/api/recognize`
-6. If confidence ≥ 0.45, the recognized gloss is shown as a removable word chip
+6. If the server accepts the match (confidence ≥ 0.70 and a clear margin over the
+   runner-up, by default) and 2 of the last 3 windows agree, the gloss is shown as a removable word chip
    with confidence when available
 7. Users can remove a chip, undo the removal, or choose a better top-5 candidate
    from the recognizer before confirming the phrase
@@ -171,11 +172,12 @@ Runs on port 8000. Requires the Python virtual environment in `python/.venv`.
 
 #### `POST /pose`
 - Accepts `{"text": "..."}` (the ASL gloss string)
-- Runs the `text_to_gloss_to_pose` CLI (from the `spoken-to-signed` package)
+- Calls the `spoken-to-signed` Python library in-process, falling back to its
+  `text_to_gloss_to_pose` CLI on failure (`POSE_BACKEND=cli` forces the CLI)
 - Returns raw `.pose` binary (application/octet-stream)
 - Results are LRU-cached (default 128 entries)
 
-After the CLI generates a pose, a **postprocessing pipeline** runs:
+After a pose is generated, a **postprocessing pipeline** runs:
 
 1. **Body size stabilization**: Scales shoulder-to-hip body height to a target of 210 pixels so avatars from different source videos appear the same size. Clamps scale factor to [0.65, 1.35].
 2. **Face stabilization**: Normalizes face landmark bounding box to target width/height (116×120px) and repositions the face relative to shoulder center. Prevents the head from growing/shrinking between signs.
