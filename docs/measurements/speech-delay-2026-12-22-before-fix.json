@@ -1,0 +1,713 @@
+{
+  "measuredAt": "2026-12-22T17:58:40.574Z",
+  "settings": {
+    "rounds": 1,
+    "passes": 2,
+    "phrases": [
+      "Where is the library?",
+      "Please call a doctor.",
+      "I am hungry.",
+      "My brother wants to eat dinner tomorrow.",
+      "Can you help me find the school office?",
+      "The meeting starts at three.",
+      "Yesterday my teacher gave us a new book about animals and history.",
+      "If the weather is nice we will walk to the park with our dog this afternoon."
+    ],
+    "voices": [
+      "Microsoft David Desktop",
+      "Microsoft Zira Desktop"
+    ],
+    "node": "v24.11.0"
+  },
+  "maxPacketLateMs": [
+    16
+  ],
+  "summary": {
+    "phrases": 16,
+    "failed": 0,
+    "cachedFirstClip": {
+      "endOfSpeechToFirstFrame": {
+        "n": 6,
+        "median": 668,
+        "p90": 687,
+        "min": 577,
+        "max": 699
+      },
+      "endOfSpeechToTranscript": {
+        "n": 6,
+        "median": 565,
+        "p90": 583,
+        "min": 540,
+        "max": 588
+      },
+      "transcriptToClip": {
+        "n": 6,
+        "median": 3,
+        "p90": 4,
+        "min": 2,
+        "max": 4
+      },
+      "clipToFirstFrame": {
+        "n": 6,
+        "median": 95,
+        "p90": 111,
+        "min": 22,
+        "max": 113
+      }
+    },
+    "newFirstClip": {
+      "endOfSpeechToFirstFrame": {
+        "n": 8,
+        "median": 1635,
+        "p90": 1737,
+        "min": 1237,
+        "max": 1813
+      },
+      "endOfSpeechToTranscript": {
+        "n": 8,
+        "median": 562,
+        "p90": 577,
+        "min": 190,
+        "max": 581
+      },
+      "transcriptToClip": {
+        "n": 8,
+        "median": 972,
+        "p90": 1063,
+        "min": 910,
+        "max": 1119
+      },
+      "clipToFirstFrame": {
+        "n": 8,
+        "median": 113,
+        "p90": 117,
+        "min": 99,
+        "max": 119
+      }
+    },
+    "severalTranscripts": {
+      "endOfSpeechToFirstFrame": {
+        "n": 2,
+        "median": -250,
+        "p90": 822,
+        "min": -1590,
+        "max": 1090
+      },
+      "endOfSpeechToTranscript": {
+        "n": 2,
+        "median": -792,
+        "p90": -135,
+        "min": -1614,
+        "max": 29
+      },
+      "transcriptToClip": {
+        "n": 2,
+        "median": 473,
+        "p90": 850,
+        "min": 2,
+        "max": 944
+      },
+      "clipToFirstFrame": {
+        "n": 2,
+        "median": 70,
+        "p90": 108,
+        "min": 22,
+        "max": 117
+      }
+    },
+    "poseCachedMs": {
+      "n": 13,
+      "median": 2,
+      "p90": 2,
+      "min": 1,
+      "max": 3
+    },
+    "poseNewMs": {
+      "n": 21,
+      "median": 954,
+      "p90": 1039,
+      "min": 893,
+      "max": 1118
+    }
+  },
+  "runs": [
+    {
+      "round": 1,
+      "pass": 1,
+      "phrase": 0,
+      "voice": "Microsoft David Desktop",
+      "spoken": "Where is the library?",
+      "heard": "Where is the library?",
+      "speechMs": 1080,
+      "firstFinalAt": 548,
+      "lastFinalAt": 548,
+      "finals": 1,
+      "chunks": [
+        {
+          "text": "where is the library",
+          "gloss": "WHERE LIBRARY",
+          "reason": "speech_final",
+          "chunkAt": 555,
+          "clipAt": 1513,
+          "poseMs": 957.1,
+          "cached": false
+        }
+      ],
+      "firstFrameAt": 1629,
+      "firstFrameFromStart": 2709,
+      "errors": []
+    },
+    {
+      "round": 1,
+      "pass": 1,
+      "phrase": 1,
+      "voice": "Microsoft David Desktop",
+      "spoken": "Please call a doctor.",
+      "heard": "Please call a doctor.",
+      "speechMs": 1110,
+      "firstFinalAt": 581,
+      "lastFinalAt": 581,
+      "finals": 1,
+      "chunks": [
+        {
+          "text": "please call a doctor",
+          "gloss": "PLEASE CALL DOCTOR",
+          "reason": "speech_final",
+          "chunkAt": 582,
+          "clipAt": 1700,
+          "poseMs": 1117.9,
+          "cached": false
+        }
+      ],
+      "firstFrameAt": 1813,
+      "firstFrameFromStart": 2923,
+      "errors": []
+    },
+    {
+      "round": 1,
+      "pass": 1,
+      "phrase": 2,
+      "voice": "Microsoft David Desktop",
+      "spoken": "I am hungry.",
+      "heard": "I am hungry.",
+      "speechMs": 740,
+      "firstFinalAt": 575,
+      "lastFinalAt": 575,
+      "finals": 1,
+      "chunks": [
+        {
+          "text": "i am hungry",
+          "gloss": "I HUNGRY",
+          "reason": "speech_final",
+          "chunkAt": 575,
+          "clipAt": 1485,
+          "poseMs": 909,
+          "cached": false
+        }
+      ],
+      "firstFrameAt": 1604,
+      "firstFrameFromStart": 2344,
+      "errors": []
+    },
+    {
+      "round": 1,
+      "pass": 1,
+      "phrase": 3,
+      "voice": "Microsoft David Desktop",
+      "spoken": "My brother wants to eat dinner tomorrow.",
+      "heard": "My brother wants to eat dinner tomorrow.",
+      "speechMs": 2020,
+      "firstFinalAt": 557,
+      "lastFinalAt": 557,
+      "finals": 1,
+      "chunks": [
+        {
+          "text": "my brother wants to eat",
+          "gloss": "MY BROTHER WANTS EAT",
+          "reason": "speech_final",
+          "chunkAt": 557,
+          "clipAt": 1525,
+          "poseMs": 967,
+          "cached": false
+        },
+        {
+          "text": "dinner tomorrow",
+          "gloss": "DINNER TOMORROW",
+          "reason": "speech_final",
+          "chunkAt": 1525,
+          "clipAt": 2447,
+          "poseMs": 921.7,
+          "cached": false
+        }
+      ],
+      "firstFrameAt": 1638,
+      "firstFrameFromStart": 3658,
+      "errors": []
+    },
+    {
+      "round": 1,
+      "pass": 1,
+      "phrase": 4,
+      "voice": "Microsoft David Desktop",
+      "spoken": "Can you help me find the school office?",
+      "heard": "Can you help me find the school office?",
+      "speechMs": 1970,
+      "firstFinalAt": 543,
+      "lastFinalAt": 543,
+      "finals": 1,
+      "chunks": [
+        {
+          "text": "can you help me find",
+          "gloss": "CAN YOU HELP ME FIND",
+          "reason": "speech_final",
+          "chunkAt": 543,
+          "clipAt": 1519,
+          "poseMs": 974.7,
+          "cached": false
+        },
+        {
+          "text": "the school office",
+          "gloss": "SCHOOL OFFICE",
+          "reason": "speech_final",
+          "chunkAt": 1519,
+          "clipAt": 2465,
+          "poseMs": 945.5,
+          "cached": false
+        }
+      ],
+      "firstFrameAt": 1631,
+      "firstFrameFromStart": 3601,
+      "errors": []
+    },
+    {
+      "round": 1,
+      "pass": 1,
+      "phrase": 5,
+      "voice": "Microsoft David Desktop",
+      "spoken": "The meeting starts at three.",
+      "heard": "The meeting starts at three.",
+      "speechMs": 1320,
+      "firstFinalAt": 566,
+      "lastFinalAt": 566,
+      "finals": 1,
+      "chunks": [
+        {
+          "text": "the meeting starts at three",
+          "gloss": "MEETING STARTS AT THREE",
+          "reason": "speech_final",
+          "chunkAt": 566,
+          "clipAt": 1605,
+          "poseMs": 1038.6,
+          "cached": false
+        }
+      ],
+      "firstFrameAt": 1704,
+      "firstFrameFromStart": 3024,
+      "errors": []
+    },
+    {
+      "round": 1,
+      "pass": 1,
+      "phrase": 6,
+      "voice": "Microsoft David Desktop",
+      "spoken": "Yesterday my teacher gave us a new book about animals and history.",
+      "heard": "Yesterday, my teacher gave us a new book about animals and history.",
+      "speechMs": 3520,
+      "firstFinalAt": 569,
+      "lastFinalAt": 569,
+      "finals": 1,
+      "chunks": [
+        {
+          "text": "yesterday my teacher gave us",
+          "gloss": "YESTERDAY MY TEACHER GAVE US",
+          "reason": "speech_final",
+          "chunkAt": 570,
+          "clipAt": 1550,
+          "poseMs": 980,
+          "cached": false
+        },
+        {
+          "text": "a new book about animals",
+          "gloss": "NEW BOOK ABOUT ANIMALS",
+          "reason": "speech_final",
+          "chunkAt": 1551,
+          "clipAt": 2483,
+          "poseMs": 932.2,
+          "cached": false
+        },
+        {
+          "text": "and history",
+          "gloss": "AND HISTORY",
+          "reason": "speech_final",
+          "chunkAt": 2483,
+          "clipAt": 3400,
+          "poseMs": 916.4,
+          "cached": false
+        }
+      ],
+      "firstFrameAt": 1666,
+      "firstFrameFromStart": 5186,
+      "errors": []
+    },
+    {
+      "round": 1,
+      "pass": 1,
+      "phrase": 7,
+      "voice": "Microsoft David Desktop",
+      "spoken": "If the weather is nice we will walk to the park with our dog this afternoon.",
+      "heard": "If the weather is nice, we will walk to the park with our dog this afternoon.",
+      "speechMs": 3630,
+      "firstFinalAt": 190,
+      "lastFinalAt": 190,
+      "finals": 1,
+      "chunks": [
+        {
+          "text": "if the weather",
+          "gloss": "IF WEATHER",
+          "reason": "final",
+          "chunkAt": 190,
+          "clipAt": 1135,
+          "poseMs": 943.8,
+          "cached": false
+        },
+        {
+          "text": "is nice we",
+          "gloss": "NICE WE",
+          "reason": "final",
+          "chunkAt": 1135,
+          "clipAt": 2089,
+          "poseMs": 953.6,
+          "cached": false
+        },
+        {
+          "text": "will walk to",
+          "gloss": "WILL WALK",
+          "reason": "final",
+          "chunkAt": 2089,
+          "clipAt": 3019,
+          "poseMs": 929.6,
+          "cached": false
+        },
+        {
+          "text": "the park with",
+          "gloss": "PARK WITH",
+          "reason": "final",
+          "chunkAt": 3019,
+          "clipAt": 4055,
+          "poseMs": 1036,
+          "cached": false
+        },
+        {
+          "text": "our dog this",
+          "gloss": "OUR DOG THIS",
+          "reason": "final",
+          "chunkAt": 4056,
+          "clipAt": 5001,
+          "poseMs": 944.8,
+          "cached": false
+        },
+        {
+          "text": "afternoon",
+          "gloss": "AFTERNOON",
+          "reason": "idle",
+          "chunkAt": 5001,
+          "clipAt": 5894,
+          "poseMs": 892.7,
+          "cached": false
+        }
+      ],
+      "firstFrameAt": 1237,
+      "firstFrameFromStart": 4867,
+      "errors": []
+    },
+    {
+      "round": 1,
+      "pass": 2,
+      "phrase": 0,
+      "voice": "Microsoft David Desktop",
+      "spoken": "Where is the library?",
+      "heard": "Where is the library?",
+      "speechMs": 1080,
+      "firstFinalAt": 559,
+      "lastFinalAt": 559,
+      "finals": 1,
+      "chunks": [
+        {
+          "text": "where is the library",
+          "gloss": "WHERE LIBRARY",
+          "reason": "speech_final",
+          "chunkAt": 559,
+          "clipAt": 561,
+          "poseMs": 1.6,
+          "cached": true
+        }
+      ],
+      "firstFrameAt": 674,
+      "firstFrameFromStart": 1754,
+      "errors": []
+    },
+    {
+      "round": 1,
+      "pass": 2,
+      "phrase": 1,
+      "voice": "Microsoft David Desktop",
+      "spoken": "Please call a doctor.",
+      "heard": "Please call a doctor.",
+      "speechMs": 1110,
+      "firstFinalAt": 588,
+      "lastFinalAt": 588,
+      "finals": 1,
+      "chunks": [
+        {
+          "text": "please call a doctor",
+          "gloss": "PLEASE CALL DOCTOR",
+          "reason": "speech_final",
+          "chunkAt": 588,
+          "clipAt": 590,
+          "poseMs": 1.7,
+          "cached": true
+        }
+      ],
+      "firstFrameAt": 699,
+      "firstFrameFromStart": 1809,
+      "errors": []
+    },
+    {
+      "round": 1,
+      "pass": 2,
+      "phrase": 2,
+      "voice": "Microsoft David Desktop",
+      "spoken": "I am hungry.",
+      "heard": "I am hungry.",
+      "speechMs": 740,
+      "firstFinalAt": 561,
+      "lastFinalAt": 561,
+      "finals": 1,
+      "chunks": [
+        {
+          "text": "i am hungry",
+          "gloss": "I HUNGRY",
+          "reason": "speech_final",
+          "chunkAt": 561,
+          "clipAt": 564,
+          "poseMs": 1.6,
+          "cached": true
+        }
+      ],
+      "firstFrameAt": 661,
+      "firstFrameFromStart": 1401,
+      "errors": []
+    },
+    {
+      "round": 1,
+      "pass": 2,
+      "phrase": 3,
+      "voice": "Microsoft David Desktop",
+      "spoken": "My brother wants to eat dinner tomorrow.",
+      "heard": "My brother wants to eat dinner tomorrow.",
+      "speechMs": 2020,
+      "firstFinalAt": 29,
+      "lastFinalAt": 601,
+      "finals": 2,
+      "chunks": [
+        {
+          "text": "my brother wants",
+          "gloss": "MY BROTHER WANTS",
+          "reason": "final",
+          "chunkAt": 30,
+          "clipAt": 973,
+          "poseMs": 942.9,
+          "cached": false
+        },
+        {
+          "text": "to eat dinner tomorrow",
+          "gloss": "EAT DINNER TOMORROW",
+          "reason": "speech_final",
+          "chunkAt": 973,
+          "clipAt": 1930,
+          "poseMs": 955.7,
+          "cached": false
+        }
+      ],
+      "firstFrameAt": 1090,
+      "firstFrameFromStart": 3110,
+      "errors": []
+    },
+    {
+      "round": 1,
+      "pass": 2,
+      "phrase": 4,
+      "voice": "Microsoft David Desktop",
+      "spoken": "Can you help me find the school office?",
+      "heard": "Can you help me find the school office?",
+      "speechMs": 1970,
+      "firstFinalAt": 569,
+      "lastFinalAt": 569,
+      "finals": 1,
+      "chunks": [
+        {
+          "text": "can you help me find",
+          "gloss": "CAN YOU HELP ME FIND",
+          "reason": "speech_final",
+          "chunkAt": 569,
+          "clipAt": 573,
+          "poseMs": 3.4,
+          "cached": true
+        },
+        {
+          "text": "the school office",
+          "gloss": "SCHOOL OFFICE",
+          "reason": "speech_final",
+          "chunkAt": 573,
+          "clipAt": 575,
+          "poseMs": 1.7,
+          "cached": true
+        }
+      ],
+      "firstFrameAt": 595,
+      "firstFrameFromStart": 2565,
+      "errors": []
+    },
+    {
+      "round": 1,
+      "pass": 2,
+      "phrase": 5,
+      "voice": "Microsoft David Desktop",
+      "spoken": "The meeting starts at three.",
+      "heard": "The meeting starts at three.",
+      "speechMs": 1320,
+      "firstFinalAt": 578,
+      "lastFinalAt": 578,
+      "finals": 1,
+      "chunks": [
+        {
+          "text": "the meeting starts at three",
+          "gloss": "MEETING STARTS AT THREE",
+          "reason": "speech_final",
+          "chunkAt": 579,
+          "clipAt": 581,
+          "poseMs": 1.7,
+          "cached": true
+        }
+      ],
+      "firstFrameAt": 674,
+      "firstFrameFromStart": 1994,
+      "errors": []
+    },
+    {
+      "round": 1,
+      "pass": 2,
+      "phrase": 6,
+      "voice": "Microsoft David Desktop",
+      "spoken": "Yesterday my teacher gave us a new book about animals and history.",
+      "heard": "Yesterday, my teacher gave us a new book about animals and history.",
+      "speechMs": 3520,
+      "firstFinalAt": 540,
+      "lastFinalAt": 540,
+      "finals": 1,
+      "chunks": [
+        {
+          "text": "yesterday my teacher gave us",
+          "gloss": "YESTERDAY MY TEACHER GAVE US",
+          "reason": "speech_final",
+          "chunkAt": 541,
+          "clipAt": 543,
+          "poseMs": 2.1,
+          "cached": true
+        },
+        {
+          "text": "a new book about animals",
+          "gloss": "NEW BOOK ABOUT ANIMALS",
+          "reason": "speech_final",
+          "chunkAt": 543,
+          "clipAt": 545,
+          "poseMs": 1.6,
+          "cached": true
+        },
+        {
+          "text": "and history",
+          "gloss": "AND HISTORY",
+          "reason": "speech_final",
+          "chunkAt": 545,
+          "clipAt": 548,
+          "poseMs": 1.7,
+          "cached": true
+        }
+      ],
+      "firstFrameAt": 577,
+      "firstFrameFromStart": 4097,
+      "errors": []
+    },
+    {
+      "round": 1,
+      "pass": 2,
+      "phrase": 7,
+      "voice": "Microsoft David Desktop",
+      "spoken": "If the weather is nice we will walk to the park with our dog this afternoon.",
+      "heard": "If the weather is nice, we will walk to the park with our dog this afternoon.",
+      "speechMs": 3630,
+      "firstFinalAt": -1614,
+      "lastFinalAt": 567,
+      "finals": 2,
+      "chunks": [
+        {
+          "text": "if the weather",
+          "gloss": "IF WEATHER",
+          "reason": "final",
+          "chunkAt": -1614,
+          "clipAt": -1612,
+          "poseMs": 1.4,
+          "cached": true
+        },
+        {
+          "text": "is nice we",
+          "gloss": "NICE WE",
+          "reason": "final",
+          "chunkAt": -1612,
+          "clipAt": -1610,
+          "poseMs": 1.1,
+          "cached": true
+        },
+        {
+          "text": "will walk to",
+          "gloss": "WILL WALK",
+          "reason": "final",
+          "chunkAt": -1610,
+          "clipAt": -1608,
+          "poseMs": 1.2,
+          "cached": true
+        },
+        {
+          "text": "the",
+          "gloss": "THE",
+          "reason": "idle",
+          "chunkAt": -1522,
+          "clipAt": -535,
+          "poseMs": 987,
+          "cached": false
+        },
+        {
+          "text": "park with our dog this",
+          "gloss": "PARK WITH OUR DOG THIS",
+          "reason": "speech_final",
+          "chunkAt": 567,
+          "clipAt": 1656,
+          "poseMs": 1087.9,
+          "cached": false
+        },
+        {
+          "text": "afternoon",
+          "gloss": "AFTERNOON",
+          "reason": "speech_final",
+          "chunkAt": 1656,
+          "clipAt": 1657,
+          "poseMs": 1.3,
+          "cached": true
+        }
+      ],
+      "firstFrameAt": -1590,
+      "firstFrameFromStart": 2040,
+      "errors": []
+    }
+  ]
+}
