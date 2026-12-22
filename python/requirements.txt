@@ -1,4 +1,4 @@
 fastapi
 numpy
 uvicorn[standard]
-git+https://github.com/ZurichNLP/spoken-to-signed-translation
+git+https://github.com/ZurichNLP/spoken-to-signed-translation@293490b751046de3628ae4fad801a1c7e8c84246

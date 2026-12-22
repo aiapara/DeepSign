@@ -307,7 +307,15 @@ class _ThreadSafePoseLookupMixin:
         # Copy here so a long-lived lookup cache never pollutes source poses.
         body.data = np.array(body.data, copy=True)
         body.confidence = np.array(body.confidence, copy=True)
-        return Pose(pose.header, body)
+
+        # Same contract as the library's get_pose: the clip plus its recorded
+        # signing span, or None when the index has no segmentation for it.
+        signing_span = None
+        if (row["segment_start"], row["segment_end"]) != (row["start"], row["end"]):
+            first = math.floor(row["segment_start"] // frame_time) - start_frame
+            last = math.ceil(row["segment_end"] // frame_time) - start_frame
+            signing_span = (max(0, first), min(len(body.data), last))
+        return Pose(pose.header, body), signing_span
 
     def cache_snapshot(self) -> dict:
         with self._cache_lock:
@@ -830,12 +838,15 @@ def _generate_pose_library_processed(resolved_text: str) -> tuple[bytes, dict]:
         sentence_results = []
         for sentence in sentences:
             poses = []
+            signing_spans = []
             for item in sentence:
                 if not item.word:
                     continue
                 started = time.perf_counter()
                 try:
-                    poses.append(lookup.lookup(item.word, item.gloss, "en", "ase").pose)
+                    result = lookup.lookup(item.word, item.gloss, "en", "ase")
+                    poses.append(result.pose)
+                    signing_spans.append(result.signing_span)
                 except FileNotFoundError as e:
                     print(e)
                 _add_timing(timings, "pose_loading", started)
@@ -845,7 +856,7 @@ def _generate_pose_library_processed(resolved_text: str) -> tuple[bytes, dict]:
                 raise Exception(f"No poses found for {gloss_sequence}")
 
             started = time.perf_counter()
-            sentence_results.append(PoseResult(pose=concatenate_poses(poses)))
+            sentence_results.append(PoseResult(pose=concatenate_poses(poses, signing_spans=signing_spans)))
             _add_timing(timings, "motion_generation", started)
 
         if len(sentence_results) == 1:

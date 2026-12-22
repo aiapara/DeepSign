@@ -51,7 +51,8 @@ More detail: [architecture](docs/architecture.md).
 
 - **Signing starts before the sentence ends.** Finalized words are sent in small
   chunks, usually three words. Each becomes its own clip, and the browser plays them
-  in order behind a 70 ms starting buffer.
+  in order behind a 70 ms starting buffer. In a [small local test](docs/latency.md) with a
+  synthetic voice, the first sign appeared a median of 0.85 s after a short phrase ended.
 - **Two-stage sign matching.** A cosine-similarity pass over all 2,000 signs keeps the
   best 48. Dynamic time warping then compares how the hands move over time.
 - **It can say "not sure".** Matches are rejected for poor hand visibility, too little
@@ -93,7 +94,7 @@ Open <http://localhost:3000> and click a preset phrase. On Windows, use
 | `ELEVENLABS_API_KEY` | Speaking the result aloud |
 
 Guides: [setup and testing](docs/setup.md) · [glasses and rooms](docs/glasses.md) ·
-[sign recognition](docs/recognition.md) · [building the lexicon](docs/lexicon.md)
+[speech-to-sign delay](docs/latency.md) · [sign recognition](docs/recognition.md) · [building the lexicon](docs/lexicon.md)
 
 ## Limitations
 
