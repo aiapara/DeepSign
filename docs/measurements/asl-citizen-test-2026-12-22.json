@@ -1,0 +1,224 @@
+{
+ "measured": "2026-12-22",
+ "split": "test",
+ "clips": 4000,
+ "signs": 1307,
+ "signers": 11,
+ "references": {
+  "one_reference": 1771,
+  "rebuilt": 21071
+ },
+ "settings": {
+  "shortlist_signs": 48,
+  "temporal_weight": 0.3,
+  "references_averaged": 2,
+  "min_score": 0.95,
+  "min_margin": 0.01
+ },
+ "milliseconds_per_lookup": {
+  "today": {
+   "median": 20,
+   "p95": 21
+  },
+  "rebuilt": {
+   "median": 15,
+   "p95": 17
+  }
+ },
+ "conditions": {
+  "today": "server.py as it is: one reference per sign",
+  "one_reference": "new scoring, only the clip each sign was built from",
+  "rebuilt": "new scoring, every WLASL clip as a reference",
+  "rebuilt_no_mirror": "as rebuilt, without also trying the mirrored hands"
+ },
+ "summary": {
+  "today": {
+   "top1": {
+    "percent": 3.2,
+    "95ci": [
+     2.7,
+     3.8
+    ],
+    "count": 127
+   },
+   "top1_or_word_sharing_a_recording": {
+    "percent": 4.0,
+    "95ci": [
+     3.4,
+     4.7
+    ],
+    "count": 160
+   },
+   "top5": {
+    "percent": 8.4,
+    "95ci": [
+     7.6,
+     9.4
+    ],
+    "count": 338
+   },
+   "top5_percent_lowest_and_highest_signer": [
+    2.9,
+    13.6
+   ],
+   "not_sure": {
+    "percent": 88.3,
+    "95ci": [
+     87.3,
+     89.3
+    ],
+    "count": 3533
+   },
+   "answered": 467,
+   "answered_correct": {
+    "percent": 3.2,
+    "95ci": [
+     2.0,
+     5.2
+    ],
+    "count": 15
+   }
+  },
+  "one_reference": {
+   "top1": {
+    "percent": 5.0,
+    "95ci": [
+     4.4,
+     5.8
+    ],
+    "count": 202
+   },
+   "top1_or_word_sharing_a_recording": {
+    "percent": 6.9,
+    "95ci": [
+     6.1,
+     7.7
+    ],
+    "count": 275
+   },
+   "top5": {
+    "percent": 12.8,
+    "95ci": [
+     11.8,
+     13.9
+    ],
+    "count": 514
+   },
+   "top5_percent_lowest_and_highest_signer": [
+    7.6,
+    20.5
+   ],
+   "not_sure": {
+    "percent": 93.5,
+    "95ci": [
+     92.7,
+     94.3
+    ],
+    "count": 3742
+   },
+   "answered": 258,
+   "answered_correct": {
+    "percent": 15.5,
+    "95ci": [
+     11.6,
+     20.4
+    ],
+    "count": 40
+   }
+  },
+  "rebuilt": {
+   "top1": {
+    "percent": 12.0,
+    "95ci": [
+     11.0,
+     13.0
+    ],
+    "count": 479
+   },
+   "top1_or_word_sharing_a_recording": {
+    "percent": 14.3,
+    "95ci": [
+     13.2,
+     15.4
+    ],
+    "count": 572
+   },
+   "top5": {
+    "percent": 27.9,
+    "95ci": [
+     26.5,
+     29.3
+    ],
+    "count": 1116
+   },
+   "top5_percent_lowest_and_highest_signer": [
+    14.7,
+    38.3
+   ],
+   "not_sure": {
+    "percent": 94.4,
+    "95ci": [
+     93.6,
+     95.1
+    ],
+    "count": 3776
+   },
+   "answered": 224,
+   "answered_correct": {
+    "percent": 32.1,
+    "95ci": [
+     26.4,
+     38.5
+    ],
+    "count": 72
+   }
+  },
+  "rebuilt_no_mirror": {
+   "top1": {
+    "percent": 9.8,
+    "95ci": [
+     8.9,
+     10.7
+    ],
+    "count": 391
+   },
+   "top1_or_word_sharing_a_recording": {
+    "percent": 11.9,
+    "95ci": [
+     10.9,
+     12.9
+    ],
+    "count": 476
+   },
+   "top5": {
+    "percent": 22.9,
+    "95ci": [
+     21.6,
+     24.2
+    ],
+    "count": 914
+   },
+   "top5_percent_lowest_and_highest_signer": [
+    9.5,
+    38.8
+   ],
+   "not_sure": {
+    "percent": 95.5,
+    "95ci": [
+     94.8,
+     96.1
+    ],
+    "count": 3821
+   },
+   "answered": 179,
+   "answered_correct": {
+    "percent": 30.7,
+    "95ci": [
+     24.4,
+     37.8
+    ],
+    "count": 55
+   }
+  }
+ }
+}

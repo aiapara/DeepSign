@@ -299,6 +299,9 @@ def main():
     parser.add_argument("--sources-out", help="Also save the source video of each traced sign.")
     args = parser.parse_args()
     started = time.time()
+    if (LEXICON / "recognition_references.npz").is_file():
+        sys.exit("The recognizer now uses every WLASL clip as a reference, so this would test it on clips it has seen.\n"
+                 "Use evaluate_asl_citizen.py, or check out fa64558 to repeat the 22 December 2026 result.")
 
     rows = list(csv.DictReader((LEXICON / "index.csv").open(encoding="utf-8")))
     parsed = json.loads((ARCHIVE / "WLASL_parsed_data.json").read_text(encoding="utf-8"))

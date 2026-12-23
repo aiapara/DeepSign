@@ -61,12 +61,10 @@ all display clients in the same room, including paired glasses.
    - Final still frames are kept so end holds remain part of the sign
    - Buffer is force-flushed after 120 frames (~4 seconds)
 5. The buffered frames (each as `{left_hand, right_hand}` 21×3 arrays) are POSTed to `/api/recognize`
-6. If the server accepts the match (confidence ≥ 0.70 and a clear margin over the
-   runner-up, by default) and 2 of the last 3 windows agree, the gloss is shown as a removable word chip
-   with confidence when available
-7. Users can remove a chip, undo the removal, or choose a better top-5 candidate
-   from the recognizer before confirming the phrase
-8. After 2.5 seconds of silence (no new glosses), or when the user clicks "Use Phrase",
+6. The page shows the five best matches. A word joins the phrase only when the user picks it;
+   the page ignores hand movement until they pick one or choose "None of these"
+7. Users can change a chosen word to another suggestion, or remove it with undo
+8. After 2.5 seconds without signing or choosing, or when the user clicks "Use Phrase",
    the accumulated ASL gloss is:
    - Translated to natural English via `/api/gloss-to-english` (OpenAI)
    - Spoken aloud via `/api/tts` (ElevenLabs TTS)
@@ -191,29 +189,22 @@ After a pose is generated, a **postprocessing pipeline** runs:
   - Concatenates left hand (63 dims) + right hand (63 dims)
 - Builds a compact temporal template by resampling the sign to 24 frames
 - Adds normalized left/right wrist trajectory and hand visibility signals
-- Runs a fast cosine-similarity pass against all lexicon means to shortlist candidates
-- Reranks the top candidates with banded DTW over the temporal templates
-- Returns the winning gloss plus optional top-5 reranked candidates:
-  `{"gloss": "word", "confidence": 0.xx, "mean_confidence": 0.xx, "temporal_confidence": 0.xx, "candidates": [{"gloss": "word", "confidence": 0.xx, "mean_confidence": 0.xx, "temporal_confidence": 0.xx}]}`
-- The browser also accepts future-compatible candidate field names such as
-  `alternatives`, `top_candidates`, or `top5`, and candidate labels named
-  `gloss`, `word`, `label`, `text`, or `value`.
+- Tries the signing as seen and with the hands mirrored, for left-handed signers
+- Compares the mean hand shape with all 21,071 reference clips and keeps the 48 best signs
+- Reranks every reference clip of those signs with banded DTW over the temporal templates; a
+  sign's score is the average of its two best clips
+- Returns the five best signs, and in `accepted` whether the best one passed the confidence limits:
+  `{"gloss": "word", "confidence": 0.xx, "accepted": true, "candidates": [{"gloss": "word", "confidence": 0.xx, "mean_confidence": 0.xx, "temporal_confidence": 0.xx}]}`
 
 #### `GET /health`
 - Returns `{"status": "ok"}`
 
-### Sign Recognition Lexicon Loading
+### Sign Recognition References
 
-At startup, the server reads every `.pose` file listed in `lexicon_wlasl/index.csv`. For each:
-1. Reads the `.pose` binary using the `pose_format` library
-2. Extracts `LEFT_HAND_LANDMARKS` and `RIGHT_HAND_LANDMARKS` components
-3. Skips frames where no hand is visible above the confidence threshold
-4. Computes a mean 126-dim hand-shape vector for coarse retrieval
-5. Computes a fixed-length temporal template with wrist trajectory for reranking
-6. Stores both references keyed by gloss
-
-This keeps inference practical: O(N) dot products for the coarse pass, then
-temporal matching only for the top-K candidates.
+At startup, the server loads `lexicon_wlasl/recognition_references.npz`: for each of 21,071 WLASL clips, a
+mean 126-dim hand-shape vector for the first pass and a 24-frame template with wrist movement
+for reranking. `build_recognition_references.py` makes this file. Signs in `index.csv` that it lacks get one
+reference from their `.pose` file.
 
 ### Lexicon Resolution Priority
 
@@ -323,9 +314,9 @@ Webcam (browser)
   → 21 hand landmarks per frame (x,y,z normalized)
   → Velocity-based segmentation + pre-roll/final-hold capture
   → POST /api/recognize → Python /recognize
-  → Cosine shortlist + temporal template rerank vs. WLASL lexicon
-  → Recognized gloss word
-  → Accumulate glosses until 2.5s idle
+  → Cosine shortlist + temporal template rerank vs. WLASL reference clips
+  → Five suggestions → user picks one
+  → Accumulate picked glosses until 2.5s idle
   → POST /api/gloss-to-english → OpenAI (ASL gloss → English)
   → POST /api/tts → ElevenLabs (English → MP3 audio)
   → Audio playback in browser
@@ -383,9 +374,11 @@ DeepSign-/
     ├── build_lexicon.py          # Build lexicon from raw WLASL videos
     ├── import_processed_wlasl.py # Build lexicon from Kaggle .npz landmarks
     ├── normalize_pose_dimensions.py  # Rescale .pose files to uniform size
+    ├── build_recognition_references.py  # Build the recognizer's references
     └── lexicon_wlasl/
         ├── README.md
         ├── index.csv             # Gloss → pose file mapping
+        ├── recognition_references.npz  # Features /recognize compares signing with
         └── ase/
             ├── hello.pose
             ├── family.pose

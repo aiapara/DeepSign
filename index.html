@@ -417,10 +417,6 @@
       background: rgba(46,204,113,0.14);
       overflow: hidden;
     }
-    .recognition-chip.is-low {
-      border-color: rgba(255,225,77,0.55);
-      background: rgba(255,225,77,0.12);
-    }
     .recognition-chip.is-corrected {
       border-color: rgba(74,163,255,0.65);
       background: rgba(74,163,255,0.14);
@@ -450,12 +446,6 @@
       text-overflow: ellipsis;
       white-space: nowrap;
       font-weight: 800;
-    }
-    .chip-confidence {
-      color: #ddd;
-      font-size: 11px;
-      font-weight: 700;
-      white-space: nowrap;
     }
     .chip-remove {
       width: 30px;
@@ -556,19 +546,9 @@
       white-space: nowrap;
       font-weight: 800;
     }
-    .candidate-confidence {
-      color: #ccc;
-      font-size: 11px;
-      white-space: nowrap;
-    }
-    .candidate-empty {
-      color: #aaa;
-      font-size: 12px;
-      line-height: 1.35;
-    }
     .correction-actions {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto auto;
+      grid-template-columns: minmax(0, 1fr) auto;
       gap: 8px;
       align-items: center;
     }
@@ -576,9 +556,6 @@
       color: #aaa;
       font-size: 11px;
       min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
     .recognition-validation {
       display: grid;
@@ -616,7 +593,7 @@
     }
     #micBtn    { background: #2ecc71; }
     #cameraBtn { background: #2ecc71; }
-    #useGlossBtn, #useCandidateBtn { background: #2471a3; }
+    #useGlossBtn { background: #2471a3; }
     #noneCandidateBtn, #exportRecognitionBtn { background: #555; }
     #micBtn.recording, #cameraBtn.recording { background: #e74c3c; }
     #resetBtn, #signResetBtn { background: #555; }
@@ -734,11 +711,10 @@
         <div id="correction-title" class="correction-title">Correction</div>
         <button id="closeCorrectionBtn" class="inline-action" type="button">Done</button>
       </div>
-      <div id="candidate-list" class="candidate-list" role="listbox" aria-label="Recognition candidates"></div>
+      <div id="candidate-list" class="candidate-list" role="group" aria-label="Suggested signs"></div>
       <div class="correction-actions">
         <div id="correction-note" class="correction-note"></div>
         <button id="noneCandidateBtn" type="button" hidden>None of these</button>
-        <button id="useCandidateBtn" type="button" disabled>Use this instead</button>
       </div>
     </div>
     <div id="english-output" role="status" aria-live="polite" aria-label="Spoken English output"></div>
@@ -1695,7 +1671,6 @@ const correctionTitle = document.getElementById('correction-title');
 const candidateList = document.getElementById('candidate-list');
 const correctionNote = document.getElementById('correction-note');
 const closeCorrectionBtn = document.getElementById('closeCorrectionBtn');
-const useCandidateBtn = document.getElementById('useCandidateBtn');
 const noneCandidateBtn = document.getElementById('noneCandidateBtn');
 const englishOutput = document.getElementById('english-output');
 const signStatus    = document.getElementById('sign-status');
@@ -1713,20 +1688,11 @@ const SIGN_PREROLL_FRAMES = 6;    // include setup handshape before movement sta
 const VELOCITY_THRESHOLD = 0.012; // normalized wrist movement to count as "active"
 const GLOSS_IDLE_MS      = 2500;  // silence after last gloss → translate + speak
 const MAX_RECOGNITION_CANDIDATES = 5;
-const DEFAULT_RECOGNITION_CONFIG = Object.freeze({
-  fallbackConfidenceMin: 0.62,
-  smoothingWindowSize: 3,
-  smoothingRequiredAgreement: 2,
-  smoothingMaxAgeMs: 7000,
-  autoOpenCorrection: true,
-});
-
 let holistic        = null;
 let signStream      = null;
 let signRunning     = false;
 let signFrameBuffer = [];
 let signPreRollFrames = [];
-let smoothingWindows = [];
 let recognizedSigns = [];
 let signActive      = false;
 let signRestCount   = 0;
@@ -1735,15 +1701,17 @@ let recognizing     = false;
 let glossTimer      = null;
 let recognitionIdSeq = 0;
 let selectedSignId = null;
-let pendingCandidate = null;
 let lastRemovedSign = null;
 let lastRecognitionPayload = null;
-let recognitionConfig = { ...DEFAULT_RECOGNITION_CONFIG };
-let pendingAttempt = null;
-let correctionMode = 'chip';
+let pendingAttempt = null;   // signing whose suggestions are on screen
 let targetGloss = '';
 
 function setSignStatus(msg) { signStatus.textContent = msg; }
+
+function showIdleStatus() {
+  if (!correctionPanel.hidden) setSignStatus('Paused while you choose a sign.');
+  else setSignStatus(signRunning ? 'Watching… sign a word!' : 'Start camera to begin signing.');
+}
 
 function formatGloss(value) {
   return String(value || '').trim().replace(/_/g, ' ').replace(/\s+/g, ' ').toUpperCase();
@@ -1755,20 +1723,6 @@ function normalizeGlossKey(value) {
 
 function createAttemptId() {
   return `attempt-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-async function loadRecognitionConfig() {
-  try {
-    const response = await fetch('/api/recognition/config');
-    if (!response.ok) return;
-    const payload = await response.json();
-    recognitionConfig = {
-      ...recognitionConfig,
-      ...(payload.client || {}),
-    };
-  } catch (err) {
-    console.warn('[RecognitionConfig]', err);
-  }
 }
 
 function logRecognitionEvent(event) {
@@ -1789,11 +1743,6 @@ function normalizeConfidence(value) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
   if (value > 1) return Math.max(0, Math.min(1, value / 100));
   return Math.max(0, Math.min(1, value));
-}
-
-function formatConfidence(value) {
-  const confidence = normalizeConfidence(value);
-  return confidence == null ? '' : `${Math.round(confidence * 100)}%`;
 }
 
 function normalizeCandidate(candidate) {
@@ -1836,64 +1785,15 @@ function uniqueCandidates(candidates) {
   return unique;
 }
 
-function normalizeRecognition(payload) {
-  const rawCandidates = Array.isArray(payload?.candidates) ? payload.candidates
-    : Array.isArray(payload?.alternatives) ? payload.alternatives
-    : Array.isArray(payload?.top_candidates) ? payload.top_candidates
-    : Array.isArray(payload?.top5) ? payload.top5
-    : [];
-  const primary = normalizeCandidate({
-    gloss: payload?.gloss || payload?.word || payload?.label,
-    confidence: payload?.confidence ?? payload?.score,
-    mean_confidence: payload?.mean_confidence,
-    temporal_confidence: payload?.temporal_confidence,
-  });
-  const candidates = uniqueCandidates([
-    ...(primary ? [primary] : []),
-    ...rawCandidates,
-  ]);
-  const selected = primary || candidates[0] || null;
-  return selected ? {
-    id: `rec-${Date.now()}-${recognitionIdSeq++}`,
-    attemptId: payload?.attemptId || null,
-    attemptIds: payload?.attemptId ? [payload.attemptId] : [],
-    value: selected.gloss,
-    original: selected.gloss,
-    confidence: selected.confidence,
-    candidates,
-    accepted: payload?.accepted === true,
-    reason: payload?.reason || payload?.debug?.reason || null,
-    debug: payload?.debug || null,
-    corrected: false,
-  } : null;
-}
-
 function recognitionRejectionMessage(payload) {
-  const candidates = Array.isArray(payload?.candidates) ? payload.candidates : [];
-  const topCandidate = normalizeCandidate(candidates[0]);
-  const topGloss = formatGloss(payload?.recognized_gloss || topCandidate?.gloss || '');
-  const confidence = formatConfidence(payload?.confidence ?? topCandidate?.confidence);
   const reason = String(payload?.reason || payload?.debug?.reason || '');
-
   if (reason.startsWith('insufficient_hand_visibility')) {
     return 'I need a clearer view of your hand for a few more frames.';
   }
   if (reason.startsWith('insufficient_motion') || reason.startsWith('rigid_slide_rejected')) {
-    return 'Not confident yet. Please sign the full motion again.';
+    return 'That looked too still. Please sign the full motion again.';
   }
-  if (reason.startsWith('ambiguous_match')) {
-    return topGloss
-      ? `Not confident yet. Top match was ${topGloss}${confidence ? ` (${confidence})` : ''}, but it was too close to another sign.`
-      : 'Not confident yet. Please sign that again a little more clearly.';
-  }
-  if (reason.startsWith('low_confidence')) {
-    return topGloss
-      ? `Not confident yet. Top match was ${topGloss}${confidence ? ` (${confidence})` : ''}.`
-      : 'Not confident yet. Please sign that again.';
-  }
-  return topGloss
-    ? `Not confident yet. Top match was ${topGloss}${confidence ? ` (${confidence})` : ''}.`
-    : 'No recognizable sign detected.';
+  return 'No recognizable sign detected.';
 }
 
 function clearRecognitionError() {
@@ -1938,9 +1838,8 @@ function renderRecognizedSigns() {
   if (!recognizedSigns.length) {
     const empty = document.createElement('div');
     empty.className = 'recognition-empty';
-    empty.textContent = 'No recognized signs yet.';
+    empty.textContent = 'No signs chosen yet.';
     glossDisplay.appendChild(empty);
-    closeCorrectionPanel();
     return;
   }
 
@@ -1948,7 +1847,6 @@ function renderRecognizedSigns() {
     const chip = document.createElement('div');
     chip.className = 'recognition-chip';
     if (sign.corrected) chip.classList.add('is-corrected');
-    else if (sign.confidence != null && sign.confidence < 0.65) chip.classList.add('is-low');
     chip.setAttribute('role', 'listitem');
 
     const main = document.createElement('button');
@@ -1961,14 +1859,6 @@ function renderRecognizedSigns() {
     word.className = 'chip-word';
     word.textContent = sign.value;
     main.appendChild(word);
-
-    const confidenceText = formatConfidence(sign.confidence);
-    if (confidenceText) {
-      const confidence = document.createElement('span');
-      confidence.className = 'chip-confidence';
-      confidence.textContent = confidenceText;
-      main.appendChild(confidence);
-    }
 
     const remove = document.createElement('button');
     remove.type = 'button';
@@ -1983,173 +1873,103 @@ function renderRecognizedSigns() {
   }
 }
 
+// Suggestions for a new sign, or for changing a word already in the phrase. Nothing is
+// added to the phrase, and so nothing is spoken, until the person picks it.
+
 function openCorrectionPanel(signId) {
-  if (glossTimer) { clearTimeout(glossTimer); glossTimer = null; }
   const sign = recognizedSigns.find(item => item.id === signId);
   if (!sign) return;
-
-  correctionMode = 'chip';
   pendingAttempt = null;
   selectedSignId = sign.id;
-  pendingCandidate = { gloss: sign.value, confidence: sign.confidence };
-  correctionTitle.textContent = `Correction: ${sign.value}`;
-  correctionNote.textContent = sign.candidates.length > 1
-    ? 'Top matches from this detection.'
-    : 'No alternatives from recognizer.';
-  useCandidateBtn.textContent = 'Use this instead';
-  useCandidateBtn.disabled = true;
+  correctionTitle.textContent = `Change ${sign.value}`;
+  correctionNote.textContent = 'Best match first.';
   noneCandidateBtn.hidden = true;
-  renderCandidateOptions(sign.candidates, sign.value);
-  correctionPanel.hidden = false;
+  showCandidates(sign.candidates, sign.value);
 }
 
-function renderCandidateOptions(candidates, selectedGloss = '') {
+function openSuggestions(payload) {
+  const candidates = uniqueCandidates(payload?.candidates || []);
+  if (!candidates.length) return false;
+  selectedSignId = null;
+  pendingAttempt = {
+    attemptId: payload?.attemptId || null,
+    predictedGloss: candidates[0].gloss,
+    reason: payload?.reason || payload?.debug?.reason || null,
+    candidates,
+    debug: payload?.debug || null,
+  };
+  correctionTitle.textContent = 'Which sign did you mean?';
+  correctionNote.textContent = 'Best match first. Often none of them is right.';
+  noneCandidateBtn.hidden = false;
+  showCandidates(candidates);
+  return true;
+}
+
+function showCandidates(candidates, current = '') {
   candidateList.textContent = '';
-  const selectedKey = normalizeGlossKey(selectedGloss);
-
-  if (!candidates.length) {
-    const empty = document.createElement('div');
-    empty.className = 'candidate-empty';
-    empty.textContent = 'No alternatives available for this sign.';
-    candidateList.appendChild(empty);
-  } else {
-    for (const candidate of candidates.slice(0, MAX_RECOGNITION_CANDIDATES)) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'candidate-btn';
-      button.setAttribute('role', 'option');
-      const isSelected = normalizeGlossKey(candidate.gloss) === selectedKey;
-      button.setAttribute('aria-selected', isSelected ? 'true' : 'false');
-      if (isSelected) button.classList.add('selected');
-
-      const word = document.createElement('span');
-      word.className = 'candidate-word';
-      word.textContent = candidate.gloss;
-      button.appendChild(word);
-
-      const confidenceText = formatConfidence(candidate.confidence);
-      if (confidenceText) {
-        const confidence = document.createElement('span');
-        confidence.className = 'candidate-confidence';
-        confidence.textContent = confidenceText;
-        button.appendChild(confidence);
-      }
-
-      button.addEventListener('click', () => {
-        pendingCandidate = candidate;
-        for (const item of candidateList.querySelectorAll('.candidate-btn')) {
-          item.classList.remove('selected');
-          item.setAttribute('aria-selected', 'false');
-        }
-        button.classList.add('selected');
-        button.setAttribute('aria-selected', 'true');
-        useCandidateBtn.disabled = correctionMode === 'chip' && normalizeGlossKey(candidate.gloss) === selectedKey;
-      });
-      candidateList.appendChild(button);
+  for (const candidate of candidates) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'candidate-btn';
+    if (candidate.gloss === current) {
+      button.classList.add('selected');
+      button.setAttribute('aria-current', 'true');
     }
+    const word = document.createElement('span');
+    word.className = 'candidate-word';
+    word.textContent = candidate.gloss;
+    button.appendChild(word);
+    button.addEventListener('click', () => chooseCandidate(candidate));
+    candidateList.appendChild(button);
   }
+  correctionPanel.hidden = false;
+  scheduleGlossFlush(); // stops the countdown while the panel is open
+  showIdleStatus();
 }
 
 function closeCorrectionPanel() {
   selectedSignId = null;
-  pendingCandidate = null;
   pendingAttempt = null;
-  correctionMode = 'chip';
-  noneCandidateBtn.hidden = true;
-  useCandidateBtn.textContent = 'Use this instead';
   correctionPanel.hidden = true;
+  // The hand that reached for the button is not the start of a sign.
+  signPreRollFrames = [];
+  prevWrists = null;
+  showIdleStatus();
 }
 
-function confirmCandidateCorrection() {
-  if (correctionMode === 'attempt') {
-    if (!pendingAttempt || !pendingCandidate) return;
-    const recognition = {
+function chooseCandidate(candidate) {
+  let sign = recognizedSigns.find(item => item.id === selectedSignId);
+  const attempt = pendingAttempt;
+  if (attempt) {
+    sign = {
       id: `rec-${Date.now()}-${recognitionIdSeq++}`,
-      attemptId: pendingAttempt.attemptId,
-      attemptIds: pendingAttempt.attemptId ? [pendingAttempt.attemptId] : [],
-      value: pendingCandidate.gloss,
-      original: pendingAttempt.predictedGloss || pendingCandidate.gloss,
-      confidence: pendingCandidate.confidence,
-      candidates: pendingAttempt.candidates,
-      accepted: false,
-      reason: pendingAttempt.reason,
-      debug: pendingAttempt.debug,
-      corrected: true,
+      attemptId: attempt.attemptId,
+      original: attempt.predictedGloss,
+      candidates: attempt.candidates,
     };
-    recognizedSigns.push(recognition);
+    recognizedSigns.push(sign);
+  }
+  if (sign && sign.value !== candidate.gloss) {
+    sign.value = candidate.gloss;
+    sign.corrected = sign.value !== sign.original;
     logRecognitionEvent({
       type: 'recognition_correction',
-      attemptId: pendingAttempt.attemptId,
-      predictedGloss: pendingAttempt.predictedGloss,
-      selectedCorrection: pendingCandidate.gloss,
-      correctionType: 'rejected_attempt',
-      confidence: pendingCandidate.confidence,
-      reason: pendingAttempt.reason,
-      candidates: pendingAttempt.candidates,
-      debug: pendingAttempt.debug,
+      attemptId: sign.attemptId,
+      predictedGloss: sign.original,
+      selectedCorrection: sign.value,
+      correctionType: attempt ? 'picked' : 'chip',
+      confidence: candidate.confidence,
+      reason: attempt?.reason,
+      candidates: sign.candidates,
+      debug: attempt?.debug,
       spoken: false,
     });
-    closeCorrectionPanel();
-    clearRecognitionError();
-    renderRecognizedSigns();
-    showRecognitionNotice(`Using ${recognition.value}.`, '', null);
-    scheduleGlossFlush();
-    return;
   }
-
-  if (!selectedSignId || !pendingCandidate) return;
-  const sign = recognizedSigns.find(item => item.id === selectedSignId);
-  if (!sign || pendingCandidate.gloss === sign.value) return;
-
-  sign.value = pendingCandidate.gloss;
-  sign.confidence = pendingCandidate.confidence;
-  sign.corrected = true;
-  logRecognitionEvent({
-    type: 'recognition_correction',
-    attemptId: sign.attemptId || sign.attemptIds?.[0],
-    predictedGloss: sign.original,
-    selectedCorrection: pendingCandidate.gloss,
-    correctionType: 'chip',
-    confidence: pendingCandidate.confidence,
-    candidates: sign.candidates,
-    spoken: false,
-  });
   closeCorrectionPanel();
+  clearRecognitionError();
+  showRecognitionNotice('', '', null);
   renderRecognizedSigns();
-  showRecognitionNotice(`Using ${sign.value}.`, '', null);
   scheduleGlossFlush();
-}
-
-function openAttemptCorrection(payload, message) {
-  const candidates = uniqueCandidates(payload?.candidates || []);
-  const top = normalizeCandidate({
-    gloss: payload?.recognized_gloss || payload?.gloss || candidates[0]?.gloss,
-    confidence: payload?.confidence,
-    mean_confidence: payload?.mean_confidence,
-    temporal_confidence: payload?.temporal_confidence,
-  });
-  const allCandidates = uniqueCandidates([
-    ...(top ? [top] : []),
-    ...candidates,
-  ]);
-
-  correctionMode = 'attempt';
-  selectedSignId = null;
-  pendingCandidate = null;
-  pendingAttempt = {
-    attemptId: payload?.attemptId || null,
-    predictedGloss: top?.gloss || '',
-    reason: payload?.reason || payload?.debug?.reason || null,
-    candidates: allCandidates,
-    debug: payload?.debug || null,
-  };
-  correctionTitle.textContent = 'Choose intended sign';
-  correctionNote.textContent = message || 'Top matches from this attempt.';
-  useCandidateBtn.textContent = 'Use selected sign';
-  useCandidateBtn.disabled = true;
-  noneCandidateBtn.hidden = false;
-  renderCandidateOptions(allCandidates, '');
-  correctionPanel.hidden = false;
 }
 
 function markNoneOfThese() {
@@ -2167,7 +1987,8 @@ function markNoneOfThese() {
     spoken: false,
   });
   closeCorrectionPanel();
-  showRecognitionNotice('Marked none of these.', '', null);
+  showRecognitionNotice('Not added. Try signing it again.', '', null);
+  scheduleGlossFlush();
 }
 
 function removeRecognizedSign(signId) {
@@ -2178,8 +1999,7 @@ function removeRecognizedSign(signId) {
   if (selectedSignId === signId) closeCorrectionPanel();
   renderRecognizedSigns();
   showRecognitionNotice(`Removed ${removed.value}.`, 'Undo', undoRemoveRecognizedSign);
-  if (recognizedSigns.length) scheduleGlossFlush();
-  else if (glossTimer) { clearTimeout(glossTimer); glossTimer = null; }
+  scheduleGlossFlush();
 }
 
 function undoRemoveRecognizedSign() {
@@ -2192,131 +2012,19 @@ function undoRemoveRecognizedSign() {
   scheduleGlossFlush();
 }
 
-function resetSmoothing() {
-  smoothingWindows = [];
-}
-
-function smoothingSummaryFor(gloss) {
-  const now = Date.now();
-  const maxAge = recognitionConfig.smoothingMaxAgeMs || DEFAULT_RECOGNITION_CONFIG.smoothingMaxAgeMs;
-  smoothingWindows = smoothingWindows
-    .filter(item => now - item.at <= maxAge)
-    .slice(-(recognitionConfig.smoothingWindowSize || DEFAULT_RECOGNITION_CONFIG.smoothingWindowSize));
-  const key = normalizeGlossKey(gloss);
-  const matches = smoothingWindows.filter(item => normalizeGlossKey(item.value) === key);
-  return {
-    matches,
-    agreement: matches.length,
-    requiredAgreement: recognitionConfig.smoothingRequiredAgreement || DEFAULT_RECOGNITION_CONFIG.smoothingRequiredAgreement,
-    windowSize: smoothingWindows.length,
-  };
-}
-
-function commitSmoothedRecognition(recognition, summary) {
-  const matchingAttempts = summary.matches.map(item => item.attemptId).filter(Boolean);
-  recognition.attemptIds = Array.from(new Set([
-    ...(recognition.attemptIds || []),
-    ...matchingAttempts,
-  ]));
-  recognizedSigns.push(recognition);
-  resetSmoothing();
-  clearRecognitionError();
-  showRecognitionNotice('', '', null);
-  renderRecognizedSigns();
-  scheduleGlossFlush();
-  logRecognitionEvent({
-    type: 'recognition_smoothing',
-    attemptId: recognition.attemptId,
-    predictedGloss: recognition.value,
-    accepted: true,
-    spoken: false,
-    confidence: recognition.confidence,
-    reason: recognition.reason,
-    candidates: recognition.candidates,
-    debug: recognition.debug,
-    smoothing: {
-      candidateGloss: recognition.value,
-      agreement: summary.agreement,
-      requiredAgreement: summary.requiredAgreement,
-      windowSize: summary.windowSize,
-      committed: true,
-    },
-  });
-}
-
-function addRecognitionWindow(recognition) {
-  const now = Date.now();
-  smoothingWindows.push({
-    at: now,
-    attemptId: recognition.attemptId,
-    value: recognition.value,
-    confidence: recognition.confidence,
-  });
-
-  const maxWindow = recognitionConfig.smoothingWindowSize || DEFAULT_RECOGNITION_CONFIG.smoothingWindowSize;
-  while (smoothingWindows.length > maxWindow) smoothingWindows.shift();
-
-  const summary = smoothingSummaryFor(recognition.value);
-  logRecognitionEvent({
-    type: 'recognition_smoothing',
-    attemptId: recognition.attemptId,
-    predictedGloss: recognition.value,
-    accepted: recognition.accepted,
-    spoken: false,
-    confidence: recognition.confidence,
-    reason: recognition.reason,
-    candidates: recognition.candidates,
-    debug: recognition.debug,
-    smoothing: {
-      candidateGloss: recognition.value,
-      agreement: summary.agreement,
-      requiredAgreement: summary.requiredAgreement,
-      windowSize: summary.windowSize,
-      committed: summary.agreement >= summary.requiredAgreement,
-    },
-  });
-
-  if (summary.agreement >= summary.requiredAgreement) {
-    commitSmoothedRecognition(recognition, summary);
-    return true;
-  }
-
-  showRecognitionNotice(
-    `Confirming ${recognition.value}: ${summary.agreement}/${summary.requiredAgreement}`,
-    'Choose',
-    () => openAttemptCorrection({
-      ...lastRecognitionPayload,
-      candidates: recognition.candidates,
-      recognized_gloss: recognition.value,
-      confidence: recognition.confidence,
-      attemptId: recognition.attemptId,
-      reason: 'manual_review_from_smoothing',
-      debug: recognition.debug,
-    }, 'Select the intended sign or mark none.')
-  );
-  return false;
-}
-
 renderRecognizedSigns();
-loadRecognitionConfig();
 
 window.DeepSignRecognitionDebug = {
   addSample(payload) {
-    const recognition = normalizeRecognition(payload);
-    if (!recognition) {
-      showRecognitionError('Sample did not include a recognizable gloss.');
-      return false;
-    }
-    recognizedSigns.push(recognition);
-    clearRecognitionError();
-    renderRecognizedSigns();
-    return true;
+    if (openSuggestions(payload)) return true;
+    showRecognitionError('Sample did not include any candidates.');
+    return false;
   },
   reset() {
     recognizedSigns = [];
-    resetSmoothing();
     lastRemovedSign = null;
-    pendingAttempt = null;
+    closeCorrectionPanel();
+    scheduleGlossFlush();
     clearRecognitionError();
     showRecognitionNotice('', '', null);
     renderRecognizedSigns();
@@ -2432,6 +2140,8 @@ function onSignResults(results) {
 // ── Sign segmentation (velocity-based) ───────────────────────────────── //
 
 function processSignFrame(results) {
+  if (!correctionPanel.hidden) return; // reaching for a suggestion is not signing
+
   const hands      = results.multiHandLandmarks || [];
   const handedness = results.multiHandedness    || [];
 
@@ -2472,6 +2182,7 @@ function processSignFrame(results) {
     }
     signActive    = true;
     signRestCount = 0;
+    scheduleGlossFlush(); // stops the countdown while signing
     signFrameBuffer.push(framePayload);
     if (signFrameBuffer.length >= MAX_SIGN_FRAMES) flushSignBuffer();
   } else if (signActive) {
@@ -2495,7 +2206,8 @@ async function flushSignBuffer() {
   signPreRollFrames = [];
 
   if (frames.length < MIN_SIGN_FRAMES || recognizing) {
-    setSignStatus('Watching… sign a word!');
+    showIdleStatus();
+    scheduleGlossFlush();
     return;
   }
 
@@ -2513,34 +2225,24 @@ async function flushSignBuffer() {
     payload.attemptId = payload.attemptId || attemptId;
     lastRecognitionPayload = payload;
     console.debug('[Recognize]', payload);
-    if (payload?.accepted === false) {
-      const message = recognitionRejectionMessage(payload);
-      showRecognitionError(message);
-      if (recognitionConfig.autoOpenCorrection !== false) openAttemptCorrection(payload, message);
-      return;
-    }
-    const recognition = normalizeRecognition(payload);
-    const fallbackMin = recognitionConfig.fallbackConfidenceMin ?? DEFAULT_RECOGNITION_CONFIG.fallbackConfidenceMin;
-    if (recognition && (recognition.confidence == null || recognition.confidence >= fallbackMin)) {
-      addRecognitionWindow(recognition);
-    } else if (recognition) {
-      const message = `Low-confidence match: ${recognition.value}. Try again or choose a candidate.`;
-      showRecognitionError(message);
-      openAttemptCorrection({ ...payload, accepted: false, reason: 'frontend_low_confidence' }, message);
-    } else {
-      showRecognitionError('No recognizable sign detected.');
-    }
+    showRecognitionNotice('', '', null);
+    if (openSuggestions(payload)) clearRecognitionError();
+    else showRecognitionError(recognitionRejectionMessage(payload));
   } catch (e) {
     console.error('[Recognize]', e);
     showRecognitionError('Recognition is unavailable right now.');
   } finally {
     recognizing = false;
-    setSignStatus('Watching… sign a word!');
+    showIdleStatus();
+    scheduleGlossFlush();
   }
 }
 
+// Speak the phrase after a pause, but not while the person is signing or choosing.
 function scheduleGlossFlush() {
   if (glossTimer) clearTimeout(glossTimer);
+  glossTimer = null;
+  if (!recognizedSigns.length || signActive || recognizing || !correctionPanel.hidden) return;
   glossTimer = setTimeout(flushGlossesToEnglish, GLOSS_IDLE_MS);
 }
 
@@ -2554,12 +2256,10 @@ async function flushGlossesToEnglish() {
     value: sign.value,
     original: sign.original,
     corrected: sign.corrected,
-    attemptIds: sign.attemptIds || (sign.attemptId ? [sign.attemptId] : []),
-    confidence: sign.confidence,
+    attemptId: sign.attemptId,
   }));
   recognizedSigns = [];
   lastRemovedSign = null;
-  resetSmoothing();
   renderRecognizedSigns();
   showRecognitionNotice('', '', null);
   setSignStatus('Translating…');
@@ -2574,17 +2274,13 @@ async function flushGlossesToEnglish() {
     englishOutput.textContent = text;
     logRecognitionEvent({
       type: 'recognition_spoken',
-      attemptId: spokenSigns.flatMap(sign => sign.attemptIds)[0],
+      attemptId: spokenSigns[0].attemptId,
       predictedGloss: gloss,
       selectedCorrection: spokenSigns.some(sign => sign.corrected) ? gloss : '',
       correctionType: spokenSigns.some(sign => sign.corrected) ? 'phrase_contains_correction' : '',
       spoken: true,
       phrase: gloss,
       candidates: [],
-      smoothing: {
-        committed: true,
-        windowSize: spokenSigns.length,
-      },
     });
     setSignStatus('Speaking…');
     await speakText(text);
@@ -2592,7 +2288,7 @@ async function flushGlossesToEnglish() {
     console.error('[Gloss→EN]', e);
     englishOutput.textContent = 'Could not translate that gloss.';
   } finally {
-    setSignStatus('Watching… sign a word!');
+    showIdleStatus();
   }
 }
 
@@ -2632,10 +2328,9 @@ useGlossBtn.addEventListener('click', () => {
 
 closeCorrectionBtn.addEventListener('click', () => {
   closeCorrectionPanel();
-  if (recognizedSigns.length) scheduleGlossFlush();
+  scheduleGlossFlush();
 });
 
-useCandidateBtn.addEventListener('click', confirmCandidateCorrection);
 noneCandidateBtn.addEventListener('click', markNoneOfThese);
 
 setTargetGlossBtn.addEventListener('click', () => {
@@ -2671,10 +2366,6 @@ exportRecognitionBtn.addEventListener('click', async () => {
 signResetBtn.addEventListener('click', () => {
   if (glossTimer) { clearTimeout(glossTimer); glossTimer = null; }
   recognizedSigns = [];
-  resetSmoothing();
-  selectedSignId = null;
-  pendingCandidate = null;
-  pendingAttempt = null;
   closeCorrectionPanel();
   lastRemovedSign = null;
   signFrameBuffer = [];
@@ -2686,7 +2377,7 @@ signResetBtn.addEventListener('click', () => {
   showRecognitionNotice('', '', null);
   renderRecognizedSigns();
   englishOutput.textContent = '';
-  setSignStatus(signRunning ? 'Watching… sign a word!' : 'Start camera to begin signing.');
+  showIdleStatus();
 });
 
 // ═══════════════════════════════════════════════════════════════════════════

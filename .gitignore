@@ -27,6 +27,10 @@ share/python-wheels/
 MANIFEST
 wlasl_processed_source
 
+# ASL Citizen: its licence does not allow sharing the videos or anything derived from them
+python/asl_citizen_source/
+python/.venv312/
+
 # Local Sign-to-Speak validation logs
 data/recognition-events.jsonl
 

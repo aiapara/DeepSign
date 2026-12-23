@@ -36,13 +36,6 @@ const ALLOW_CUSTOM_DEMO_POSE = process.env.ALLOW_CUSTOM_DEMO_POSE === '1';
 const RECOGNITION_LOG_ENABLED = process.env.RECOGNITION_LOG_ENABLED !== '0';
 const RECOGNITION_LOG_PATH = process.env.RECOGNITION_LOG_PATH || join(__dirname, 'data', 'recognition-events.jsonl');
 const RECOGNITION_LOG_EXPORT_LIMIT = Math.max(1, Number(process.env.RECOGNITION_LOG_EXPORT_LIMIT || 1000));
-const RECOGNITION_CLIENT_CONFIG = Object.freeze({
-  fallbackConfidenceMin: Number(process.env.RECOGNITION_FALLBACK_CONFIDENCE_MIN || 0.62),
-  smoothingWindowSize: Math.max(1, Number(process.env.RECOGNITION_SMOOTHING_WINDOW_SIZE || 3)),
-  smoothingRequiredAgreement: Math.max(1, Number(process.env.RECOGNITION_SMOOTHING_REQUIRED_AGREEMENT || 2)),
-  smoothingMaxAgeMs: Math.max(500, Number(process.env.RECOGNITION_SMOOTHING_MAX_AGE_MS || 7000)),
-  autoOpenCorrection: process.env.RECOGNITION_AUTO_OPEN_CORRECTION !== '0',
-});
 const METRIC_STAGES = Object.freeze([
   'speech_transcription',
   'transcript_chunk',
@@ -333,15 +326,6 @@ function sanitizeRecognitionEvent(input = {}) {
     selectedCorrection: String(event.selectedCorrection || '').trim().toLowerCase() || null,
     correctionType: String(event.correctionType || '').trim().toLowerCase() || null,
     noneOfThese: Boolean(event.noneOfThese),
-    smoothing: event.smoothing && typeof event.smoothing === 'object'
-      ? {
-          candidateGloss: String(event.smoothing.candidateGloss || '').trim().toLowerCase() || null,
-          agreement: safeNumber(event.smoothing.agreement),
-          requiredAgreement: safeNumber(event.smoothing.requiredAgreement),
-          windowSize: safeNumber(event.smoothing.windowSize),
-          committed: Boolean(event.smoothing.committed),
-        }
-      : null,
     phrase: String(event.phrase || '').trim().slice(0, 240) || null,
     candidates: sanitizeRecognitionCandidates(event.candidates || event.topCandidates || debug.top_candidates, 5),
     debug: {
@@ -1310,7 +1294,6 @@ app.get('/api/recognition/config', (_req, res) => {
       path: RECOGNITION_LOG_PATH,
       exportLimit: RECOGNITION_LOG_EXPORT_LIMIT,
     },
-    client: RECOGNITION_CLIENT_CONFIG,
   });
 });
 

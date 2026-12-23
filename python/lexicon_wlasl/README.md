@@ -21,6 +21,10 @@ Current generated set:
   with a focus on common communication, family, food, school/work, health, time,
   questions, and conversation-repair vocabulary
 
+`recognition_references.npz` holds hand features from 21,071 WLASL clips of the same glosses, for
+sign recognition. It is derived from WLASL too, so the same terms apply. See
+[sign recognition](../../docs/recognition.md#reference-clips).
+
 ## Quality and Alias Tooling
 
 Runtime gloss lookup uses `aliases.json` before falling back to fingerspelling.

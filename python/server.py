@@ -45,15 +45,13 @@ POSE_LOOKUP_CACHE_SIZE = max(1, int(os.environ.get("POSE_LOOKUP_CACHE_SIZE", "25
 POSE_BACKEND = os.environ.get("POSE_BACKEND", "library").strip().lower()
 POSE_LIBRARY_LOGS = os.environ.get("POSE_LIBRARY_LOGS", "0").lower() in ("1", "true", "yes")
 POSE_GENERATION_TIMEOUT = float(os.environ.get("POSE_GENERATION_TIMEOUT", "30"))
-RECOGNIZE_SEQUENCE_LENGTH = max(8, int(os.environ.get("RECOGNIZE_SEQUENCE_LENGTH", "24")))
-RECOGNIZE_TOP_K = max(1, int(os.environ.get("RECOGNIZE_TOP_K", "48")))
-RECOGNIZE_TEMPORAL_WEIGHT = float(os.environ.get("RECOGNIZE_TEMPORAL_WEIGHT", "0.65"))
+RECOGNIZE_TOP_K = max(1, int(os.environ.get("RECOGNIZE_TOP_K", "48")))  # signs kept for the second pass
+RECOGNIZE_TEMPORAL_WEIGHT = float(os.environ.get("RECOGNIZE_TEMPORAL_WEIGHT", "0.3"))
 RECOGNIZE_TEMPORAL_WEIGHT = min(1.0, max(0.0, RECOGNIZE_TEMPORAL_WEIGHT))
 RECOGNIZE_DTW_BAND = max(1, int(os.environ.get("RECOGNIZE_DTW_BAND", "6")))
-RECOGNIZE_CONFIDENCE_MIN = float(os.environ.get("RECOGNIZE_CONFIDENCE_MIN", "0.70"))
-RECOGNIZE_MARGIN_MIN = float(os.environ.get("RECOGNIZE_MARGIN_MIN", "0.04"))
-RECOGNIZE_HIGH_CONFIDENCE_MIN = float(os.environ.get("RECOGNIZE_HIGH_CONFIDENCE_MIN", "0.92"))
-RECOGNIZE_HIGH_CONFIDENCE_MARGIN_MIN = float(os.environ.get("RECOGNIZE_HIGH_CONFIDENCE_MARGIN_MIN", "0.02"))
+RECOGNIZE_REFERENCES_AVERAGED = max(1, int(os.environ.get("RECOGNIZE_REFERENCES_AVERAGED", "2")))
+RECOGNIZE_CONFIDENCE_MIN = float(os.environ.get("RECOGNIZE_CONFIDENCE_MIN", "0.95"))
+RECOGNIZE_MARGIN_MIN = float(os.environ.get("RECOGNIZE_MARGIN_MIN", "0.01"))
 RECOGNIZE_MIN_VISIBLE_FRAMES = max(1, int(os.environ.get("RECOGNIZE_MIN_VISIBLE_FRAMES", "8")))
 RECOGNIZE_MIN_VISIBLE_RATIO = float(os.environ.get("RECOGNIZE_MIN_VISIBLE_RATIO", "0.45"))
 RECOGNIZE_MIN_VISIBLE_RATIO = min(1.0, max(0.0, RECOGNIZE_MIN_VISIBLE_RATIO))
@@ -62,8 +60,12 @@ RECOGNIZE_MIN_HANDSHAPE_DELTA = float(os.environ.get("RECOGNIZE_MIN_HANDSHAPE_DE
 RECOGNIZE_RIGID_SLIDE_PATH_MIN = float(os.environ.get("RECOGNIZE_RIGID_SLIDE_PATH_MIN", "0.20"))
 RECOGNIZE_RIGID_SLIDE_EFFICIENCY = float(os.environ.get("RECOGNIZE_RIGID_SLIDE_EFFICIENCY", "0.88"))
 HAND_CONFIDENCE_MIN = float(os.environ.get("HAND_CONFIDENCE_MIN", "0.1"))
-TRAJECTORY_FEATURE_WEIGHT = float(os.environ.get("TRAJECTORY_FEATURE_WEIGHT", "2.5"))
-VISIBILITY_FEATURE_WEIGHT = float(os.environ.get("VISIBILITY_FEATURE_WEIGHT", "0.25"))
+# Built into recognition_references.npz: after changing one, run build_recognition_references.py.
+RECOGNIZE_SEQUENCE_LENGTH = 24
+TRAJECTORY_FEATURE_WEIGHT = 2.5
+VISIBILITY_FEATURE_WEIGHT = 0.25
+# The page sends 0-1 coordinates of a 640x480 frame; this makes the pixels square again.
+RECOGNIZE_INPUT_SCALE = np.array([640, 480, 640], dtype=np.float32)
 
 # Replace MediaPipe Holistic's dense 478-point face mesh (the "Google" tessellation,
 # ~2500 connections) with a clean ~14-point cartoon face: outline, eyes, nose, and
@@ -121,9 +123,8 @@ _preload_status = {
     "last_error": None,
 }
 
-# --- Sign recognition lexicon (loaded at startup) ---
-_lexicon_features: dict = {}   # gloss -> {"mean": np.ndarray, "sequence": np.ndarray}
-_lexicon_features_lock = Lock()
+# --- Sign recognition references (loaded at startup) ---
+_sign_references: Optional["SignReferences"] = None
 _recognition_debug_lock = Lock()
 _last_recognition_debug: dict = {
     "status": "not_run",
@@ -549,98 +550,151 @@ def _pose_to_reference_features(pose) -> Optional[dict]:
     return {"mean": mean, "sequence": sequence}
 
 
-def _temporal_similarity(query: np.ndarray, reference: np.ndarray) -> float:
-    """Banded DTW over normalized frame descriptors, returned as average cosine."""
-    if query is None or reference is None or not len(query) or not len(reference):
-        return -1.0
-
-    query = np.clip(_normalize_rows(query), -1.0, 1.0)
-    reference = np.clip(_normalize_rows(reference), -1.0, 1.0)
-    n, m = query.shape[0], reference.shape[0]
-    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
-        similarity = np.clip(query @ reference.T, -1.0, 1.0)
-    similarity = np.nan_to_num(similarity, nan=-1.0, posinf=1.0, neginf=-1.0)
-    cost = 1.0 - similarity
-    dp = np.full((n + 1, m + 1), np.inf, dtype=np.float32)
-    steps = np.zeros((n + 1, m + 1), dtype=np.int16)
-    dp[0, 0] = 0.0
-
+def _temporal_similarity(query: np.ndarray, references: np.ndarray) -> np.ndarray:
+    """Banded DTW of one sign against many references, returned as average cosine for each."""
+    cost = 1 - np.clip(np.einsum("nmd,kd->nkm", references, query, optimize=True), -1, 1)
+    count, n, m = cost.shape
+    total = np.full((n + 1, m + 1, count), np.inf, np.float32)
+    steps = np.zeros((n + 1, m + 1, count), np.int16)
+    total[0, 0] = 0
     for i in range(1, n + 1):
-        j_start = max(1, i - RECOGNIZE_DTW_BAND)
-        j_end = min(m, i + RECOGNIZE_DTW_BAND) + 1
-        for j in range(j_start, j_end):
-            candidates = (
-                (dp[i - 1, j], steps[i - 1, j]),
-                (dp[i, j - 1], steps[i, j - 1]),
-                (dp[i - 1, j - 1], steps[i - 1, j - 1]),
-            )
-            prev_cost, prev_steps = min(candidates, key=lambda item: item[0])
-            dp[i, j] = cost[i - 1, j - 1] + prev_cost
-            steps[i, j] = prev_steps + 1
-
-    if not np.isfinite(dp[n, m]) or steps[n, m] <= 0:
-        return float(np.mean(np.sum(query * reference, axis=1)))
-    avg_cost = float(dp[n, m] / steps[n, m])
-    return float(np.clip(1.0 - avg_cost, -1.0, 1.0))
+        for j in range(max(1, i - RECOGNIZE_DTW_BAND), min(m, i + RECOGNIZE_DTW_BAND) + 1):
+            best, taken = total[i - 1, j], steps[i - 1, j]
+            for a, b in ((i, j - 1), (i - 1, j - 1)):
+                closer = total[a, b] < best
+                best, taken = np.where(closer, total[a, b], best), np.where(closer, steps[a, b], taken)
+            total[i, j], steps[i, j] = cost[:, i - 1, j - 1] + best, taken + 1
+    return 1 - total[n, m] / steps[n, m]
 
 
-def _load_lexicon_features() -> None:
-    """Read every .pose file in the lexicon and cache hybrid recognizer features."""
-    try:
-        from pose_format import Pose as _Pose
-    except ImportError:
-        print("[Recognize] pose_format not installed; recognition disabled.")
-        return
+def quantize_features(features: np.ndarray) -> np.ndarray:
+    """Features lie between -1 and 1; one byte each keeps the references small."""
+    return np.round(features * 127).astype(np.int8)
 
+
+class SignReferences:
+    """Every reference clip's features, several clips per sign."""
+
+    def __init__(self, gloss: np.ndarray, mean: np.ndarray, sequence: np.ndarray):
+        names, self.sign = np.unique(gloss, return_inverse=True)
+        self.names = [str(name) for name in names]
+        self.mean = mean.astype(np.float32) / 127
+        self.sequence = sequence  # kept as bytes: 67 MB instead of 267 MB
+        self.same_recording = self._words_sharing_a_recording()
+
+    def _words_sharing_a_recording(self) -> dict[str, set[str]]:
+        """WLASL files some recordings under two words, such as 'aim' and 'goal'."""
+        by_recording: dict[bytes, set[str]] = {}
+        for sign, sequence in zip(self.sign, self.sequence):
+            by_recording.setdefault(sequence.tobytes(), set()).add(self.names[sign])
+        linked = {name: {name} for name in self.names}
+        for words in by_recording.values():
+            for word in words:
+                linked[word] |= words
+        return linked
+
+    def rank(self, queries: list, limit: int = 10) -> list[dict]:
+        """Best signs first. Each query is one (mean, sequence) reading of the same signing."""
+        found: dict[int, tuple] = {}
+        for mean, sequence in queries:
+            shape = self.mean @ mean
+            per_sign = np.full(len(self.names), -1, np.float32)
+            np.maximum.at(per_sign, self.sign, shape)
+            shortlist = np.argsort(-per_sign)[:RECOGNIZE_TOP_K]
+            chosen = np.flatnonzero(np.isin(self.sign, shortlist))
+            temporal = _temporal_similarity(sequence, self.sequence[chosen].astype(np.float32) / 127)
+            score = (1 - RECOGNIZE_TEMPORAL_WEIGHT) * shape[chosen] + RECOGNIZE_TEMPORAL_WEIGHT * temporal
+            for sign in np.unique(self.sign[chosen]):
+                rows = np.flatnonzero(self.sign[chosen] == sign)
+                rows = rows[np.argsort(-score[rows])[:RECOGNIZE_REFERENCES_AVERAGED]]
+                result = tuple(float(part.mean()) for part in (score[rows], shape[chosen][rows], temporal[rows]))
+                if sign not in found or result[0] > found[sign][0]:
+                    found[sign] = result
+        ranked = sorted(found.items(), key=lambda item: -item[1][0])[:limit]
+        return [
+            {"gloss": self.names[sign], "confidence": score, "mean_confidence": shape, "temporal_confidence": temporal}
+            for sign, (score, shape, temporal) in ranked
+        ]
+
+
+def _query_features(hand_frames: list) -> list:
+    """Features of the signing as seen, and mirrored: left-handed signers lead with the other hand."""
+    as_seen, mirrored = [], []
+    for left, right in hand_frames:
+        if left is None and right is None:
+            continue
+        as_seen.append(tuple(None if hand is None else hand * RECOGNIZE_INPUT_SCALE for hand in (left, right)))
+        flipped = []
+        for hand in (right, left):
+            if hand is not None:
+                hand = hand.copy()
+                hand[:, 0] = 1 - hand[:, 0]
+                hand *= RECOGNIZE_INPUT_SCALE
+            flipped.append(hand)
+        mirrored.append(tuple(flipped))
+    readings = [_hand_frames_to_features(frames) for frames in (as_seen, mirrored)]
+    return [reading for reading in readings if reading[0] is not None]
+
+
+def _load_sign_references() -> None:
+    """Load the prepared references, then read signs they lack from the lexicon's .pose files."""
+    global _sign_references
     index_path = os.path.join(LEXICON_DIR, "index.csv")
     if not os.path.isfile(index_path):
         print(f"[Recognize] No index.csv found at {LEXICON_DIR}; recognition disabled.")
         return
 
-    new_features: dict = {}
-    loaded = failed = 0
-
+    pose_paths = {}
     with open(index_path, encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
+        for row in csv.DictReader(f):
+            gloss = (row.get("glosses") or row.get("words") or "").strip().lower()
+            if gloss and row.get("path"):
+                pose_paths[gloss] = os.path.join(LEXICON_DIR, row["path"])
 
-    for row in rows:
-        gloss = (row.get("glosses") or row.get("words") or "").strip().lower()
-        abs_path = os.path.join(LEXICON_DIR, row.get("path", ""))
-        if not gloss or not os.path.isfile(abs_path):
-            continue
-        try:
-            with open(abs_path, "rb") as pf:
-                pose = _Pose.read(pf.read())
-            features = _pose_to_reference_features(pose)
+    parts = []  # (gloss, mean, sequence) arrays
+    prepared_path = os.path.join(LEXICON_DIR, "recognition_references.npz")
+    if os.path.isfile(prepared_path):
+        with np.load(prepared_path) as data:
+            gloss, mean, sequence = data["gloss"], data["mean"], data["sequence"]
+        if sequence.shape[1] == RECOGNIZE_SEQUENCE_LENGTH:
+            known = np.isin(gloss, list(pose_paths))
+            parts.append((gloss[known], mean[known], sequence[known]))
+        else:
+            print(f"[Recognize] Ignoring {prepared_path}: built with another sequence length.")
+
+    prepared = {str(gloss) for part in parts for gloss in part[0]}
+    missing = [gloss for gloss in pose_paths if gloss not in prepared]
+    if missing:
+        from pose_format import Pose as _Pose
+        for gloss in missing:
+            try:
+                with open(pose_paths[gloss], "rb") as pf:
+                    features = _pose_to_reference_features(_Pose.read(pf.read()))
+            except Exception as e:
+                print(f"[Recognize] Skipping {pose_paths[gloss]}: {e}")
+                continue
             if features is not None:
-                new_features[gloss] = features
-                loaded += 1
-            else:
-                failed += 1
-        except Exception as e:
-            print(f"[Recognize] Skipping {abs_path}: {e}")
-            failed += 1
+                parts.append((np.array([gloss]), *(quantize_features(features[k])[None] for k in ("mean", "sequence"))))
 
-    with _lexicon_features_lock:
-        _lexicon_features.update(new_features)
-
+    if not parts:
+        print(f"[Recognize] No usable signs in {LEXICON_DIR}; recognition disabled.")
+        return
+    _sign_references = SignReferences(*(np.concatenate(arrays) for arrays in zip(*parts)))
     print(
-        f"[Recognize] {loaded} temporal sign feature(s) loaded, {failed} skipped "
-        f"(top_k={RECOGNIZE_TOP_K}, sequence={RECOGNIZE_SEQUENCE_LENGTH}, "
-        f"temporal_weight={RECOGNIZE_TEMPORAL_WEIGHT:.2f})."
+        f"[Recognize] {len(_sign_references.sign)} reference clip(s) for {len(_sign_references.names)} sign(s) loaded, "
+        f"{len(missing)} sign(s) without prepared references."
     )
 
 
 def _recognition_config_snapshot() -> dict:
     return {
         "top_k": RECOGNIZE_TOP_K,
+        "references_averaged": RECOGNIZE_REFERENCES_AVERAGED,
         "sequence_length": RECOGNIZE_SEQUENCE_LENGTH,
         "temporal_weight": RECOGNIZE_TEMPORAL_WEIGHT,
         "dtw_band": RECOGNIZE_DTW_BAND,
         "confidence_min": RECOGNIZE_CONFIDENCE_MIN,
         "margin_min": RECOGNIZE_MARGIN_MIN,
-        "high_confidence_min": RECOGNIZE_HIGH_CONFIDENCE_MIN,
-        "high_confidence_margin_min": RECOGNIZE_HIGH_CONFIDENCE_MARGIN_MIN,
         "min_visible_frames": RECOGNIZE_MIN_VISIBLE_FRAMES,
         "min_visible_ratio": RECOGNIZE_MIN_VISIBLE_RATIO,
         "min_motion_path": RECOGNIZE_MIN_MOTION_PATH,
@@ -654,16 +708,15 @@ def _recognition_config_snapshot() -> dict:
 
 
 def _recognition_index_snapshot() -> dict:
-    with _lexicon_features_lock:
-        classes_loaded = len(_lexicon_features)
-        sample_glosses = sorted(_lexicon_features.keys())[:12]
+    references = _sign_references
     with _recognition_debug_lock:
         last = dict(_last_recognition_debug)
     return {
-        "classes_loaded": classes_loaded,
+        "classes_loaded": len(references.names) if references else 0,
+        "references_loaded": len(references.sign) if references else 0,
         "index_path": os.path.join(LEXICON_DIR, "index.csv"),
         "lexicon_dir": LEXICON_DIR,
-        "sample_glosses": sample_glosses,
+        "sample_glosses": references.names[:12] if references else [],
         "config": _recognition_config_snapshot(),
         "last": last,
     }
@@ -1293,8 +1346,7 @@ async def startup():
         print(f"[Warmup] Pose model ready ({timings.get('pose_total', 0):.1f}ms)")
     except Exception as e:
         print(f"[Warmup] Warning: {e}")
-    # Load lexicon features for sign recognition (runs in the startup thread).
-    _load_lexicon_features()
+    _load_sign_references()
     _start_pose_preload()
 
 
@@ -1325,9 +1377,8 @@ def recognize_debug():
 
 @app.post("/recognize")
 def recognize_sign(req: RecognizeRequest):
-    with _lexicon_features_lock:
-        n_signs = len(_lexicon_features)
-    if n_signs == 0:
+    references = _sign_references
+    if references is None:
         raise HTTPException(status_code=503, detail="Recognition lexicon not loaded")
     if not req.frames:
         raise HTTPException(status_code=400, detail="No frames provided")
@@ -1345,7 +1396,7 @@ def recognize_sign(req: RecognizeRequest):
     stats = _hand_frame_stats(hand_frames)
     debug = {
         **stats,
-        "classes_loaded": n_signs,
+        "classes_loaded": len(references.names),
         "index_path": os.path.join(LEXICON_DIR, "index.csv"),
         "fallback_used": False,
         "accepted": False,
@@ -1394,85 +1445,37 @@ def recognize_sign(req: RecognizeRequest):
         debug["reason"] = reason
         return _not_confident_response(reason, debug)
 
-    query_mean, query_sequence = _hand_frames_to_features(hand_frames)
-    if query_mean is None or query_sequence is None:
+    queries = _query_features(hand_frames)
+    if not queries:
         reason = "no_usable_hand_features"
         debug["reason"] = reason
         return _not_confident_response(reason, debug)
 
-    candidates = []
-    with _lexicon_features_lock:
-        for gloss, ref in _lexicon_features.items():
-            ref_mean = _plain_float_array(ref["mean"], 0.0)
-            if ref_mean.shape != query_mean.shape:
-                continue
-            mean_score = float(np.dot(query_mean, ref_mean))
-            if not np.isfinite(mean_score):
-                continue
-            candidates.append((mean_score, gloss, ref))
+    ranked = references.rank(queries)
+    best = ranked[0]
+    # A word that shares a recording with the best one is the same sign, not a rival.
+    same_sign = references.same_recording[best["gloss"]]
+    rival = next((c["confidence"] for c in ranked[1:] if c["gloss"] not in same_sign), 0.0)
+    top_margin = best["confidence"] - rival
+    confident_score = best["confidence"] >= RECOGNIZE_CONFIDENCE_MIN
+    confident_margin = top_margin >= RECOGNIZE_MARGIN_MIN
 
-    if not candidates:
-        reason = "no_reference_candidates"
+    candidates = [{k: v if k == "gloss" else round(v, 4) for k, v in c.items()} for c in ranked[:5]]
+    best = candidates[0]
+    considered = min(RECOGNIZE_TOP_K, len(references.names))
+    debug["candidates_considered"] = considered
+    debug["top_margin"] = round(top_margin, 4)
+    debug["top_candidates"] = candidates
+
+    if not confident_score:
+        reason = f"low_confidence: {best['confidence']:.3f}, need {RECOGNIZE_CONFIDENCE_MIN:.3f}"
         debug["reason"] = reason
-        return _not_confident_response(reason, debug)
+        return _not_confident_response(reason, debug, candidates, best)
 
-    candidates.sort(key=lambda item: item[0], reverse=True)
-    reranked = []
-
-    for mean_score, gloss, ref in candidates[:RECOGNIZE_TOP_K]:
-        ref_sequence = _plain_float_array(ref["sequence"], 0.0)
-        if ref_sequence.shape != query_sequence.shape:
-            continue
-        temporal_score = _temporal_similarity(query_sequence, ref_sequence)
-        combined_score = (
-            (1.0 - RECOGNIZE_TEMPORAL_WEIGHT) * mean_score
-            + RECOGNIZE_TEMPORAL_WEIGHT * temporal_score
-        )
-        if not np.isfinite(combined_score):
-            continue
-        reranked.append({
-            "gloss": gloss,
-            "confidence": round(float(combined_score), 4),
-            "mean_confidence": round(float(mean_score), 4),
-            "temporal_confidence": round(float(temporal_score), 4),
-        })
-
-    reranked.sort(key=lambda item: item["confidence"], reverse=True)
-    debug["candidates_considered"] = min(RECOGNIZE_TOP_K, len(candidates))
-
-    if not reranked:
-        reason = "no_temporal_candidates"
+    if not confident_margin:
+        reason = f"ambiguous_match: margin {top_margin:.3f}, need {RECOGNIZE_MARGIN_MIN:.3f}"
         debug["reason"] = reason
-        return _not_confident_response(reason, debug)
-
-    best = reranked[0]
-    runner_up = reranked[1] if len(reranked) > 1 else None
-    top_margin = best["confidence"] - (runner_up["confidence"] if runner_up else 0.0)
-    debug["top_margin"] = round(float(top_margin), 4)
-    debug["top_candidates"] = reranked[:5]
-
-    if best["confidence"] < RECOGNIZE_CONFIDENCE_MIN:
-        reason = (
-            f"low_confidence: {best['confidence']:.2f}, "
-            f"need {RECOGNIZE_CONFIDENCE_MIN:.2f}"
-        )
-        debug["reason"] = reason
-        return _not_confident_response(reason, debug, reranked[:5], best)
-
-    required_margin = (
-        RECOGNIZE_HIGH_CONFIDENCE_MARGIN_MIN
-        if best["confidence"] >= RECOGNIZE_HIGH_CONFIDENCE_MIN
-        else RECOGNIZE_MARGIN_MIN
-    )
-    debug["required_margin"] = round(float(required_margin), 4)
-
-    if runner_up and top_margin < required_margin:
-        reason = (
-            f"ambiguous_match: margin {top_margin:.2f}, "
-            f"need {required_margin:.2f}"
-        )
-        debug["reason"] = reason
-        return _not_confident_response(reason, debug, reranked[:5], best)
+        return _not_confident_response(reason, debug, candidates, best)
 
     debug["accepted"] = True
     debug["reason"] = "accepted"
@@ -1494,8 +1497,8 @@ def recognize_sign(req: RecognizeRequest):
         "accepted": True,
         "reason": "accepted",
         "fallback_used": False,
-        "candidates": reranked[:5],
-        "candidates_considered": min(RECOGNIZE_TOP_K, len(candidates)),
+        "candidates": candidates,
+        "candidates_considered": considered,
         "debug": debug,
     }
 
