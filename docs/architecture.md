@@ -2,12 +2,12 @@
 
 ## What This Project Does
 
-DeepSign is a real-time, bidirectional American Sign Language (ASL) translation web application. It has two operating modes that work in opposite directions:
+DeepSign is a research prototype for turning speech into American Sign Language (ASL) and back, in the browser. It is not an interpreter: see the [limitations](../README.md#limitations). It has two modes:
 
-1. **Speak → Sign**: You speak into a microphone; the app transcribes your speech, translates it to ASL grammar, and plays an animated avatar that signs the words.
-2. **Sign → Speak**: You sign in front of your camera; the app recognizes your hand gestures and converts them to spoken English audio.
+1. **Speak → Sign**: You speak into a microphone; the app transcribes your speech and plays an animated avatar that signs it, mostly word by word in English order.
+2. **Sign → Speak**: You sign in front of your camera; after each sign the app suggests five matches, you pick the one you meant, and it speaks the phrase in English.
 
-The intended use case is accessibility tooling — for example, allowing a Deaf person wearing Meta smart glasses to communicate with hearing people in real time, or allowing a hearing person to sign to a Deaf person.
+The idea it explores is conversation between Deaf and hearing people, for example with captions and signing on Meta smart glasses. It is not reliable enough for that yet.
 
 ---
 
@@ -90,6 +90,8 @@ Built with Express + the `ws` WebSocket library. Runs on port 3000.
 | `STREAM_CHUNK_MAX_WORDS` | Default 5. Largest forced chunk at speech end/disconnect. |
 | `STREAM_CHUNK_IDLE_MS` | Default 80ms. Flush delay for a short leftover finalized chunk. |
 | `STREAM_OPENAI_GLOSS` | Default off. Set `1` to use OpenAI for streaming chunk glossing. |
+| `RECOGNITION_LOG_ENABLED` | Default on. Set `0` to stop logging recognition results and picks. |
+| `RECOGNITION_LOG_PATH` | Default `data/recognition-events.jsonl`. |
 
 ### Session Rooms and WebSocket Connection Types
 
@@ -156,7 +158,12 @@ chunks may interleave at chunk boundaries.
 | `GET` | `/api/health` | Reports configured services and pose-server reachability |
 | `GET` | `/api/demo/phrases` | Returns the curated no-mic phrase list |
 | `POST` | `/api/demo/pose` | Generates a demo pose and broadcasts it to a private room |
-| `POST` | `/api/recognize` | Proxies landmark frames to Python `/recognize` |
+| `POST` | `/api/recognize` | Proxies landmark frames to Python `/recognize` and logs the result |
+| `GET` | `/api/recognize/debug` | Recognizer settings and its last result |
+| `POST` | `/api/recognition/log` | Logs which suggestion was picked, or that none was |
+| `GET` | `/api/recognition/logs` | Recent logged events |
+| `GET` | `/api/recognition/calibration` | Summary of the log for [tuning](recognition.md) |
+| `GET` | `/api/recognition/config` | Logging settings |
 | `POST` | `/api/gloss-to-english` | Calls OpenAI to convert ASL gloss → natural English |
 | `POST` | `/api/tts` | Proxies text to ElevenLabs TTS; streams MP3 audio back |
 
@@ -197,7 +204,7 @@ After a pose is generated, a **postprocessing pipeline** runs:
   `{"gloss": "word", "confidence": 0.xx, "accepted": true, "candidates": [{"gloss": "word", "confidence": 0.xx, "mean_confidence": 0.xx, "temporal_confidence": 0.xx}]}`
 
 #### `GET /health`
-- Returns `{"status": "ok"}`
+- Returns the status, cache and lexicon counts, and the recognizer's settings and number of references
 
 ### Sign Recognition References
 
@@ -254,20 +261,21 @@ Uses **MediaPipe Holistic** (legacy, requires Python 3.12 + separate venv) to ex
 
 ### `python/import_processed_wlasl.py` — Import Pre-processed Landmarks
 
-Faster alternative: converts the Kaggle "MuteMotion: WLASL MediaPipe Encoded" archive (pre-extracted `.npz` landmarks) directly into `.pose` files — no video download or MediaPipe needed.
+Faster alternative: converts the Kaggle "MuteMotion: WLASL MediaPipe Encoded" archive (pre-extracted `.npz` landmarks) directly into `.pose` files, without downloading videos. It still needs the builder's Python 3.12 environment, because `pose_format` takes the point names from MediaPipe.
 
 **Key steps:**
 1. Load `landmarks_V3.npz` (shape: N samples × 553 points × 3 coords)
 2. Reorder from Kaggle V3 format `[Right Hand, Left Hand, Pose, Face]` to pose-format order `[Pose, Face, Left Hand, Right Hand]`
 3. Scale normalized [0–1] coordinates to pixel space (default 640×480)
-4. Apply **Savitzky-Golay smoothing** (window=5, polyorder=2) per landmark
+4. Apply **Savitzky-Golay smoothing** (window=5, polyorder=2) per landmark. Known problem: next to
+   frames where a hand was not detected, this [pulls the hand out of place](recognition-accuracy.md#problems-found-while-measuring)
 5. Quality scoring: penalizes jitter, wrist jumps, low hand visibility, shoulder instability
 6. Pick the best candidate clip per gloss
 7. Write `.pose` and update `index.csv`
 
 **Example usage:**
 ```bash
-python import_processed_wlasl.py \
+.venv-b312/bin/python import_processed_wlasl.py \
   --source-dir wlasl_processed_source/archive \
   --num-glosses 500
 ```
@@ -347,7 +355,7 @@ Webcam (browser)
 ### 1. Python server
 ```bash
 cd python
-uvicorn server:app --port 8000
+.venv/bin/python -m uvicorn server:app --port 8000
 ```
 
 ### 2. Node server
@@ -364,17 +372,24 @@ Navigate to `http://localhost:3000`
 ## File Structure
 
 ```
-DeepSign-/
-├── index.html                    # Single-page frontend (Speak↔Sign UI)
+DeepSign/
+├── index.html                    # /speak page, both modes
+├── glasses.html                  # 600×600 /glasses page
 ├── server.js                     # Node.js WebSocket + REST server
 ├── package.json                  # Node dependencies
 ├── .env.example                  # API key template
+├── docs/                         # Guides and saved measurements
+├── scripts/                      # Smoke test and speech-delay measurement
 └── python/
     ├── server.py                 # FastAPI: /pose, /recognize, /health
     ├── build_lexicon.py          # Build lexicon from raw WLASL videos
     ├── import_processed_wlasl.py # Build lexicon from Kaggle .npz landmarks
     ├── normalize_pose_dimensions.py  # Rescale .pose files to uniform size
     ├── build_recognition_references.py  # Build the recognizer's references
+    ├── prepare_asl_citizen.py    # Fetch test clips and track their hands
+    ├── evaluate_asl_citizen.py   # Measure recognition accuracy
+    ├── evaluate_recognition.py   # First measurement, for fa64558 only
+    ├── lexicon_tools.py          # Quality audit and aliases
     └── lexicon_wlasl/
         ├── README.md
         ├── index.csv             # Gloss → pose file mapping

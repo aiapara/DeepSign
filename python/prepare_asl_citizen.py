@@ -5,7 +5,7 @@ anything derived from them may be shared: everything goes to
 asl_citizen_source/, which git ignores. Read the licence first:
 https://www.microsoft.com/en-us/research/project/asl-citizen/dataset-license/
 
-    .venv312/Scripts/python prepare_asl_citizen.py --accept-licence [--tune 2000] [--test 4000]
+    .venv-b312/Scripts/python prepare_asl_citizen.py --accept-licence [--tune 2000] [--test 4000]
 
 Clips of signs we also have are picked at random with a fixed seed: tuning clips
 from the dataset's validation signers, test clips from its test signers. They are

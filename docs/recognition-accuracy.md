@@ -7,7 +7,8 @@ seen before.
 
 4,000 webcam clips of 1,307 signs by 11 signers, from
 [ASL Citizen](https://www.microsoft.com/en-us/research/project/asl-citizen/), with 95%
-confidence intervals. None of these signers' clips were used for tuning. "Before" is the version with one reference clip per sign (`fa64558`).
+confidence intervals. None of these signers' clips were used for tuning. "Before" is the version
+with one reference clip per sign (`fa64558`).
 
 | Measure | Before | Now |
 |---|---|---|
@@ -59,9 +60,9 @@ To repeat it, read the licence linked in `prepare_asl_citizen.py`. Then, from `p
 3.12 for the hand tracking:
 
 ```bash
-uv venv .venv312 --python 3.12
-uv pip install --python .venv312/Scripts/python.exe -r requirements-builder.txt
-.venv312/Scripts/python prepare_asl_citizen.py --accept-licence
+uv venv .venv-b312 --python 3.12
+uv pip install --python .venv-b312/Scripts/python.exe -r requirements-builder.txt
+.venv-b312/Scripts/python prepare_asl_citizen.py --accept-licence
 .venv/Scripts/python evaluate_asl_citizen.py --split test --out result.json
 ```
 
@@ -91,10 +92,9 @@ repeated with the version it measured, `fa64558`.
 | Answers "not sure" | 76.5% |
 | Right, when it does give an answer | 4.3% (3.1–5.7), 40 of 940 |
 
-Guessing at random would be right
-0.05% of the time, so the matching did pick up a signal, but a weak one. The "not sure"
-check didn't fix this: the answers it let through were about as often wrong as the ones it
-held back.
+Guessing at random would be right 0.05% of the time, so the matching did pick up a signal, but a
+weak one. The "not sure" check didn't fix this: the answers it let through were about as often
+wrong as the ones it held back.
 
 In 98% of the test clips the signer is not the person in the reference clip. For the 64 clips
 with the same signer, top-1 was 12.5% (6.5–22.8). That suggests one

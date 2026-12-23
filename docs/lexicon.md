@@ -3,14 +3,13 @@
 ## Build a two-handed ASL lexicon (WLASL → MediaPipe)
 
 `python/build_lexicon.py` turns the [WLASL](https://github.com/dxli94/WLASL)
-sign-language video dataset into a `.pose` lexicon that drops straight into the
-pipeline above. For each English word it downloads a clip, crops it to the
+sign-language video dataset into a `.pose` lexicon that the server can use directly. For each English word it downloads a clip, crops it to the
 sign's frame range, runs **MediaPipe Holistic** to extract body + face + both
 hands, and saves a `.pose` in the exact format the fingerspelling lexicon uses
 (so real signs and fingerspelled fallbacks concatenate cleanly).
 
 > Academic / non-commercial use only — WLASL is released under a research
-> license. This is intended for the hackathon demo.
+> license.
 
 ### One-time builder setup
 
@@ -44,6 +43,9 @@ curl -L -o wlasl/WLASL_v0.3.json \
 This writes `python/lexicon_wlasl/ase/<word>.pose` and
 `python/lexicon_wlasl/index.csv`. Restart the Python server — it now signs those
 words with real two-handed signs and fingerspells everything else.
+
+Sign recognition covers new words too, but with one reference clip each, taken from their `.pose`
+file, unless [`recognition_references.npz`](recognition.md#reference-clips) already has them.
 
 If a build finds no usable clips, it will leave no `index.csv` behind. That is
 intentional: an empty index makes `spoken-to-signed` reject `en/ase`, while no
